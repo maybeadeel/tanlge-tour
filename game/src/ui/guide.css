@@ -1,0 +1,44 @@
+.route-guide {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.route-tip {
+  position: absolute;
+  top: calc(var(--top) + 78px);
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  padding: 6px 15px 7px;
+  background: #142953f2;
+  color: #fff9df;
+  border: 1px solid #ffffff4d;
+  border-radius: 20px;
+  font-size: clamp(12px, 4vw, 16px);
+  line-height: 1.1;
+  box-shadow: 0 3px 0 #14295345, inset 0 2px #ffffff21;
+  z-index: 2;
+}
+.route-pin, .crossing-ring {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin: -14px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  box-shadow: 0 2px 0 #2a205f, 0 3px 6px #26134770;
+  font-size: 19px;
+  color: white;
+  background: linear-gradient(145deg, #389bfc, #3434b0);
+}
+.route-pin svg { width: 18px; height: 18px; fill: none }
+.route-pin.twins, .route-pin.pass { background: linear-gradient(135deg, #c467f9, #6824b8) }
+.route-pin.express, .route-pin.sun { background: linear-gradient(135deg, #ffca32, #df540a) }
+.route-pin.compass, .route-pin.flag { background: linear-gradient(135deg, #00cfa6, #087a71) }
+.route-pin.held { background: #3e4665; color: #ffdd8c }
+.crossing-ring { border: 3px solid #ffdd50; box-shadow: 0 0 0 2px #592915, inset 0 0 0 1px #fff; background: transparent }

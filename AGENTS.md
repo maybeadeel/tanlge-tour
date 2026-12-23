@@ -1,5 +1,19 @@
 This is an Expo/React Native mobile application. Prioritize mobile-first patterns, performance, and cross-platform compatibility.
 
+## This project
+
+One project with two parts and one `package.json`:
+
+- `game/` is the game itself: a web page made with Vite, TypeScript and Three.js. It has its own `tsconfig.json`.
+- `phone/` is the Expo app. It shows the game in a full-screen web view and adds vibration, the back button and the loading picture. It has no other screens, so it does not use Expo Router.
+- `phone/gameHtml.ts` is the whole game packed into one page. `npm start` makes it again; never edit it by hand.
+
+The packages of the game are `devDependencies`, because the phone never loads them directly.
+
+- `npm start`: pack the game and start Expo. A change in `game/` reaches the phone after `npm run pack-game` and a reload.
+- `npm run dev`: only the game, in a browser.
+- `npm test`, `npm run typecheck` and `npm run lint` check everything.
+
 ## Expo has changed — do not trust your training data
 
 Expo ships breaking changes every SDK release. APIs you remember are likely renamed, moved, or removed. Before writing any code that touches an Expo SDK, Expo Services, or React Native API:
