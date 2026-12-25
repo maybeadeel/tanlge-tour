@@ -59,13 +59,15 @@ export class Studio {
     for (const p of paths) this.lines.push(...ropes(parts, colours[this.offset++ % colours.length], p));
   }
 
-  skyScene(shore = false) {
+  skyScene(shore = false, sun = true) {
     const x = this.variant % 2 ? 23 : 76;
     const y = 22 + this.variant % 8;
-    this.paint(0.2, this.night ? '#4c4984' : cream, circle(x, y, 22));
-    this.paper(0.7, this.night ? cream : gold, circle(x, y, 15));
+    if (sun) {
+      this.paint(0.2, this.night ? '#4c4984' : cream, circle(x, y, 22));
+      this.paper(0.7, this.night ? cream : gold, circle(x, y, 15));
+    }
     if (this.night) {
-      this.paint(0.8, '#4c4984', circle(x + 4, y - 4, 12));
+      if (sun) this.paint(0.8, '#4c4984', circle(x + 4, y - 4, 12));
       this.paint(0.3, white, ...row(13, (i) => star((7 + i * 37) % 99, 3 + (i * 17) % 50, 1 + (i % 3))));
     } else {
       this.paper(1.3, white, cloud(16, 37), cloud(83, 44, 1.8), cloud(46, 18, 0.7));

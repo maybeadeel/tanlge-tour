@@ -38,6 +38,34 @@ export function freeRopes(board: Board, remaining: ReadonlySet<number>): number[
   );
 }
 
+/** Ropes that can go now because the given one has just left. */
+export function freedBy(board: Board, remaining: ReadonlySet<number>, id: number): number[] {
+  return freeRopes(board, remaining).filter((other) => board.coveredBy.get(other)?.has(id));
+}
+
+/**
+ * The shortest way from a rope that is held down to one that can go right now. Every rope in the
+ * list holds down the one before it, so pulling them from the last to the first works.
+ */
+export function wayOut(board: Board, remaining: ReadonlySet<number>, id: number): number[] {
+  const cameFrom = new Map<number, number>([[id, id]]);
+  const queue = [id];
+  for (const here of queue) {
+    const blockers = blockersOf(board, remaining, here);
+    if (blockers.length === 0) {
+      const way: number[] = [];
+      for (let at = here; at !== id; at = cameFrom.get(at)!) way.unshift(at);
+      return way;
+    }
+    for (const next of blockers) {
+      if (cameFrom.has(next)) continue;
+      cameFrom.set(next, here);
+      queue.push(next);
+    }
+  }
+  return [];
+}
+
 /** Applies one tap. Never changes the state that was passed in. */
 export function tapRope(board: Board, state: GameState, id: number): TapResult {
   if (state.status !== 'playing' || !state.remaining.has(id)) return { type: 'ignored', state };

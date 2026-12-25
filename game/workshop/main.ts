@@ -12,9 +12,9 @@ const params = new URLSearchParams(location.search);
 const only = params.get('only')?.split(',');
 const scale = Number(params.get('scale') ?? 2.6);
 
-for (const { picture, seed: levelSeed } of LEVELS) {
+for (const { picture, seed: levelSeed, density } of LEVELS) {
   if (only && !only.includes(picture.id)) continue;
-  const result = tangle(picture, Number(params.get('seed') ?? levelSeed));
+  const result = tangle(picture, Number(params.get('seed') ?? levelSeed), density);
   const board = boardOf(result);
   const report = solve(board);
   const views = [

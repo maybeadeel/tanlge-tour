@@ -5,7 +5,9 @@ import { FESTIVALS } from './pictures/festivals';
 import { KEEPSAKES } from './pictures/keepsakes';
 import { SCENES } from './pictures/scenes';
 import { Studio } from './pictures/studio';
-import { SEEDS } from './seeds';
+import { bicycle, camel, cat, fan, koi } from './pictures';
+import { LOCALS } from './pictures/locals';
+import { DENSITIES, SEEDS } from './seeds';
 
 type View = [keyof typeof SCENES, string];
 type Stop = (typeof DESTINATIONS)[number];
@@ -40,25 +42,79 @@ const VIEWS: Record<Exclude<Stop['id'], 'welcome' | 'egypt' | 'france' | 'japan'
 };
 
 const OBJECTS = {
-  camera: 'Film roll', kite: 'Kite', guitar: 'Serenade', train: 'Express', tea: 'Tea break', compass: 'Compass',
-  balloon: 'Balloon ride', bloom: 'Flower', pot: 'Ceramics', butterfly: 'Butterfly', mail: 'Air mail',
-  lantern: 'Lantern', umbrella: 'Rain song', fruit: 'Citrus',
+  camera: 'Film Roll', kite: 'Kite', guitar: 'Serenade', train: 'Express Train', tea: 'Tea Break', compass: 'Compass',
+  balloon: 'Balloon Ride', bloom: 'Wild Flower', pot: 'Ceramics', butterfly: 'Butterfly', mail: 'Air Mail',
+  lantern: 'Lantern', umbrella: 'Rain Song', fruit: 'Citrus',
 };
-const EVENTS = { carpet: 'Tapestry', wheel: 'Ferris wheel', windowPane: 'Mosaic', lanterns: 'Light parade' };
-const designs = { ...SCENES, ...KEEPSAKES, ...FESTIVALS };
-type Design = keyof typeof designs;
+const EVENTS = { carpet: 'Tapestry', wheel: 'Ferris Wheel', windowPane: 'Mosaic', lanterns: 'Light Parade' };
+/** Hand-made drawings of the first chapters that are worth meeting again far away from home. */
+const CLASSICS = { camel, cat, koi, bicycle, fan };
+const designs = { ...SCENES, ...KEEPSAKES, ...FESTIVALS, ...LOCALS };
+type Design = keyof typeof designs | keyof typeof CLASSICS;
 const objects = Object.keys(OBJECTS) as (keyof typeof OBJECTS)[];
 const events = Object.keys(EVENTS) as (keyof typeof EVENTS)[];
+
+/** Four things in every country that the player has not just seen next door. */
+const TREASURES: Record<keyof typeof VIEWS, [Design, string][]> = {
+  pakistan: [['truck', 'Painted Truck'], ['rickshaw', 'Karachi Rickshaw'], ['camel', 'Thar Camel'], ['turtle', 'Green Turtle']],
+  india: [['elephant', 'Jaipur Elephant'], ['rickshaw', 'Mumbai Rickshaw'], ['icecream', 'Mango Ice Cream'], ['truck', 'Highway Truck']],
+  nepal: [['owl', 'Himalayan Owl'], ['elephant', 'Chitwan Elephant'], ['bicycle', 'Kathmandu Ride'], ['truck', 'Mountain Truck']],
+  thailand: [['rickshaw', 'Tuk-tuk'], ['fish', 'Andaman Fish'], ['elephant', 'Thai Elephant'], ['icecream', 'Coconut Ice Cream']],
+  china: [['koi', 'Lucky Koi'], ['fan', 'Silk Fan'], ['turtle', 'River Turtle'], ['bicycle', 'Beijing Bicycle']],
+  indonesia: [['turtle', 'Bali Turtle'], ['elephant', 'Sumatran Elephant'], ['fish', 'Coral Fish'], ['rickshaw', 'Jakarta Bajaj']],
+  australia: [['whale', 'Hervey Bay Whale'], ['fish', 'Reef Fish'], ['icecream', 'Bondi Ice Cream'], ['turtle', 'Reef Turtle']],
+  newzealand: [['owl', 'Morepork'], ['whale', 'Kaikoura Whale'], ['icecream', 'Hokey Pokey'], ['fish', 'Bay Snapper']],
+  chile: [['cactus', 'Atacama Cactus'], ['whale', 'Patagonian Whale'], ['bicycle', 'Santiago Ride'], ['fish', 'Pacific Fish']],
+  peru: [['owl', 'Andean Owl'], ['cactus', 'Andean Cactus'], ['turtle', 'Amazon Turtle'], ['truck', 'Andean Truck']],
+  brazil: [['fish', 'Amazon Fish'], ['icecream', 'Açaí Cone'], ['owl', 'Burrowing Owl'], ['turtle', 'Bahia Turtle']],
+  mexico: [['cactus', 'Sonoran Cactus'], ['turtle', 'Oaxaca Turtle'], ['fish', 'Baja Fish'], ['icecream', 'Nieve']],
+  usa: [['truck', 'Road Trip'], ['cactus', 'Arizona Cactus'], ['owl', 'Great Horned Owl'], ['icecream', 'Boardwalk Cone']],
+  canada: [['owl', 'Snowy Owl'], ['whale', 'Fundy Whale'], ['bicycle', 'Montréal Ride'], ['fish', 'Salmon Run']],
+  iceland: [['whale', 'Húsavík Whale'], ['fish', 'Arctic Char'], ['icecream', 'Soft Serve'], ['owl', 'Short-eared Owl']],
+  norway: [['fish', 'Fjord Salmon'], ['owl', 'Arctic Owl'], ['whale', 'Fjord Whale'], ['bicycle', 'Oslo Ride']],
+  netherlands: [['windmill', 'Kinderdijk Mill'], ['bicycle', 'Amsterdam Bicycle'], ['fish', 'North Sea Fish'], ['icecream', 'Waffle Cone']],
+  uk: [['owl', 'Barn Owl'], ['icecream', 'Seaside Cone'], ['bicycle', 'Cambridge Bicycle'], ['cat', 'Tabby Cat']],
+  spain: [['windmill', 'La Mancha Mill'], ['fan', 'Flamenco Fan'], ['fish', 'Costa Fish'], ['icecream', 'Helado']],
+  italy: [['cat', 'Roman Cat'], ['icecream', 'Gelato'], ['bicycle', 'Tuscan Ride'], ['fish', 'Amalfi Fish']],
+  greece: [['windmill', 'Mykonos Mill'], ['turtle', 'Zakynthos Turtle'], ['cat', 'Island Cat'], ['fish', 'Aegean Fish']],
+  turkey: [['cat', 'Istanbul Cat'], ['icecream', 'Dondurma'], ['windmill', 'Bodrum Mill'], ['turtle', 'Caretta']],
+  morocco: [['camel', 'Sahara Camel'], ['cactus', 'Desert Cactus'], ['cat', 'Medina Cat'], ['fish', 'Atlantic Fish']],
+  kenya: [['elephant', 'Amboseli Elephant'], ['truck', 'Safari Truck'], ['turtle', 'Watamu Turtle'], ['fish', 'Lamu Fish']],
+  southafrica: [['whale', 'Hermanus Whale'], ['elephant', 'Kruger Elephant'], ['owl', 'Eagle Owl'], ['fish', 'Cape Fish']],
+};
+const TREASURE_SLOTS = [2, 8, 13, 18];
+
+/** What people call the everyday things in some places. */
+const LOCAL_NAMES: Partial<Record<keyof typeof VIEWS, Partial<Record<Design, string>>>> = {
+  pakistan: { tea: 'Doodh Patti Chai', kite: 'Basant Kite', pot: 'Multani Pottery', fruit: 'Kinnow', lantern: 'Eid Lantern', train: 'Khyber Train', carpet: 'Lahore Carpet' },
+  india: { tea: 'Masala Chai', kite: 'Uttarayan Kite', pot: 'Jaipur Pottery', lantern: 'Diwali Lantern', train: 'Toy Train', fruit: 'Nagpur Orange' },
+  nepal: { tea: 'Himalayan Tea', kite: 'Dashain Kite' },
+  thailand: { lantern: 'Loy Krathong Light', guitar: 'Beach Song' },
+  china: { tea: 'Jasmine Tea', kite: 'Weifang Kite', pot: 'Ming Vase', umbrella: 'Paper Umbrella' },
+  indonesia: { tea: 'Java Tea', kite: 'Bali Kite' },
+  mexico: { pot: 'Talavera', guitar: 'Mariachi Guitar', butterfly: 'Monarch' },
+  brazil: { guitar: 'Bossa Nova' },
+  usa: { guitar: 'Nashville Guitar', balloon: 'Albuquerque Balloon', fruit: 'Florida Orange' },
+  uk: { tea: 'Afternoon Tea', umbrella: 'London Rain' },
+  spain: { guitar: 'Flamenco Guitar', fruit: 'Valencia Orange' },
+  italy: { tea: 'Cappuccino', fruit: 'Sicilian Orange', pot: 'Terracotta' },
+  greece: { pot: 'Amphora' },
+  turkey: { balloon: 'Cappadocia Balloon', carpet: 'Anatolian Carpet', tea: 'Turkish Coffee', lantern: 'Bazaar Lamp' },
+  morocco: { tea: 'Mint Tea', carpet: 'Berber Rug', lantern: 'Marrakesh Lantern', pot: 'Fez Pottery' },
+  kenya: { tea: 'Kericho Tea', balloon: 'Safari Balloon' },
+  southafrica: { tea: 'Rooibos' },
+};
 
 // Retain a handful of recently painted stamps. The rest of the passport is just its titles and seeds.
 const art = new Map<string, ReturnType<Studio['finish']>>();
 function picture(country: Stop, index: number, slot: number, design: Design, name: string): Picture {
   const id = country.id + '-' + design;
+  if (design in CLASSICS) return { ...CLASSICS[design as keyof typeof CLASSICS], id, name, place: country.name };
   const draw = () => {
     let drawing = art.get(id);
     if (!drawing) {
       const studio = new Studio(country, index, slot);
-      designs[design](studio);
+      designs[design as keyof typeof designs](studio);
       drawing = studio.finish();
       if (art.size >= 8) art.delete(art.keys().next().value!);
       art.set(id, drawing);
@@ -73,24 +129,29 @@ function picture(country: Stop, index: number, slot: number, design: Design, nam
 }
 
 export const WORLD: readonly Omit<Level, 'number'>[] = DESTINATIONS.flatMap((country, index) => {
-  const places = VIEWS[country.id as keyof typeof VIEWS];
+  const home = country.id as keyof typeof VIEWS;
+  const places = VIEWS[home];
+  const titled = (design: Design, title: string): [Design, string] => [design, LOCAL_NAMES[home]?.[design] ?? title];
   // A different itinerary of souvenirs in every country.
-  let item = index * 3;
+  let item = index * 9;
   return Array.from({ length: 20 }, (_, i) => {
     const slot = i + 1;
     let entry: [Design, string];
     if (slot === 5 || slot === 15) {
       const event = events[(index + (slot === 5 ? 0 : 2)) % events.length];
-      entry = [event, country.code + ' · ' + EVENTS[event]];
+      entry = titled(event, EVENTS[event]);
     } else if ([1, 6, 11, 16, 20].includes(slot)) {
       entry = places[[1, 6, 11, 16, 20].indexOf(slot)];
+    } else if (TREASURE_SLOTS.includes(slot)) {
+      entry = TREASURES[home][TREASURE_SLOTS.indexOf(slot)];
     } else {
       const object = objects[(item++ * (index % 2 ? 5 : 11)) % objects.length];
-      entry = [object, country.code + ' · ' + OBJECTS[object]];
+      entry = titled(object, OBJECTS[object]);
     }
     const challenge = slot === 5 || slot === 15;
     return {
       country, picture: picture(country, index, slot, ...entry), seed: SEEDS[index]?.[i] ?? 200 + index * 20 + slot,
+      density: DENSITIES[index]?.[i] ?? 1,
       challenge, thickness: challenge ? 0.95 : 1, tutorial: false,
       ice: slot === 16 ? 3 : challenge || slot === 19 ? 2 : slot === 7 || slot === 12 ? 2 : 0,
       locks: slot === 20 ? 2 : challenge || [4, 9, 14, 17].includes(slot) ? 1 : 0,

@@ -1,20 +1,25 @@
-import { CanvasTexture, Group, Mesh, MeshBasicMaterial, PlaneGeometry, Vector3 } from 'three';
+import { Group, Mesh, MeshBasicMaterial, PlaneGeometry, Texture, Vector3 } from 'three';
 import { box, distance } from '../core/geometry';
 import { boardOf } from '../core/level';
 import { PICTURE_HEIGHT, PICTURE_WIDTH } from '../core/picture';
+import { roomBetween } from '../core/room';
 import type { Board } from '../core/rules';
 import { chooseSpecials, type Specials } from '../core/specials';
 import { nearestTo, tangle, type Contact, type Tangle } from '../core/tangle';
 import type { Level } from '../levels';
 import { Cutouts, PICTURE_FRAME } from './cutouts';
 import { LockAndKey } from './padlock';
+import { paintedTexture } from './painted';
+import { Ripples } from './ripples';
 import { RopeBoard, RopeState } from './ropeBoard';
-import { stackRopes } from './ropeStack';
+import { girthOf, stackRopes, type Girth } from './ropeStack';
 import { Stamp } from './stamp';
 import { drawPostmark, postmarkInk } from './stampArt';
 
 /** How far the sheets of a finished picture rise apart. */
 const POPUP_SPREAD = 2.1;
+/** Lies on every postmark until the day is known, so the graphics chip has learned to draw it before it is needed. */
+const NO_INK = new Texture();
 
 export interface BoardOptions {
   /** Look of the ropes, see RopeBoard. */
@@ -37,14 +42,20 @@ export class BoardView {
   readonly stamp: Stamp;
   readonly ropes: RopeBoard;
   readonly popup: Cutouts;
-  private postmark: Mesh<PlaneGeometry, MeshBasicMaterial> | null = null;
+  /** Waves that run through the ropes and the paper. */
+  readonly ripples: Ripples;
+  private readonly postmark = new Mesh(
+    new PlaneGeometry(72, 42), new MeshBasicMaterial({ map: NO_INK, transparent: true, opacity: 0.88, depthTest: false }),
+  );
   private changed = true;
 
   static async create(level: Level, { skin, pixelsPerUnit, rest }: BoardOptions): Promise<BoardView> {
-    const result = tangle(level.picture, level.seed);
-    const shapes = stackRopes(result, level.thickness);
+    const result = tangle(level.picture, level.seed, level.density);
+    const girth = girthFor(level, result);
+    const shapes = stackRopes(result, girth);
     await rest();
-    const stamp = new Stamp(pixelsPerUnit);
+    const ripples = new Ripples();
+    const stamp = new Stamp(pixelsPerUnit, ripples);
     stamp.paintBlank(level.picture, labelOf(level));
     await rest();
     stamp.paintColor(level.picture, labelOf(level));
@@ -53,10 +64,11 @@ export class BoardView {
     const ground = { path: box(0, 0, PICTURE_WIDTH, PICTURE_HEIGHT), fill: sky, z: 0.08, flat: true };
     const popup = new Cutouts([ground, ...layers], POPUP_SPREAD, PICTURE_FRAME);
     await rest();
-    return new BoardView(level, result, stamp, new RopeBoard(shapes, level.thickness, skin), popup);
+    return new BoardView(level, result, stamp, new RopeBoard(shapes, girth, skin, ripples), popup, ripples);
   }
 
-  private constructor(level: Level, result: Tangle, stamp: Stamp, ropes: RopeBoard, popup: Cutouts) {
+  private constructor(level: Level, result: Tangle, stamp: Stamp, ropes: RopeBoard, popup: Cutouts, ripples: Ripples) {
+    this.ripples = ripples;
     this.level = level;
     this.tangle = result;
     this.specials = chooseSpecials(result, level, level.seed);
@@ -66,8 +78,14 @@ export class BoardView {
     this.ropes = ropes;
     this.popup = popup;
     this.popup.storyId = level.picture.id;
-    this.group.add(stamp.group, ropes.group, popup.group);
-    for (const { lock, key } of this.locks) this.group.add(lock, key);
+    this.group.add(stamp.group);
+    stamp.card.add(ropes.group, popup.group);
+    for (const { lock, key } of this.locks) stamp.card.add(lock, key);
+    this.postmark.position.set(17, -53, 2);
+    this.postmark.rotation.z = 0.2;
+    this.postmark.renderOrder = 10;
+    this.postmark.visible = false;
+    stamp.card.add(this.postmark);
     this.reset();
   }
 
@@ -85,25 +103,25 @@ export class BoardView {
     this.popup.rise = 0;
     this.popup.story = this.popup.takeoff = 0;
     this.stamp.reset();
+    this.ripples.clear();
     this.changed = true;
   }
 
   /** A postmark in the lower corner of the stamp. It starts invisible. */
   addPostmark(day: string): Mesh {
-    if (!this.postmark) {
-      const canvas = document.createElement('canvas');
-      canvas.width = 480;
-      canvas.height = 280;
-      const ctx = canvas.getContext('2d')!;
-      ctx.scale(8, 8);
-      ctx.translate(18, 17.5);
-      drawPostmark(ctx, this.level.country.name.toUpperCase(), day, postmarkInk(this.level.picture.sky));
-      const material = new MeshBasicMaterial({ map: new CanvasTexture(canvas), transparent: true, opacity: 0.88, depthTest: false });
-      this.postmark = new Mesh(new PlaneGeometry(72, 42), material);
-      this.postmark.position.set(17, -53, 2);
-      this.postmark.rotation.z = 0.2;
-      this.postmark.renderOrder = 10;
-      this.group.add(this.postmark);
+    const { material } = this.postmark;
+    if (material.map === NO_INK) {
+      const { country, picture } = this.level;
+      material.map = paintedTexture(() => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 480;
+        canvas.height = 280;
+        const ctx = canvas.getContext('2d')!;
+        ctx.scale(8, 8);
+        ctx.translate(18, 17.5);
+        drawPostmark(ctx, country.name.toUpperCase(), day, postmarkInk(picture.sky));
+        return canvas;
+      });
     }
     this.postmark.visible = false;
     return this.postmark;
@@ -119,7 +137,8 @@ export class BoardView {
     const moved = this.changed;
     if (this.changed) this.ropes.update();
     this.changed = false;
-    return this.stamp.update(seconds) || moved;
+    const isRippling = this.ripples.update(seconds);
+    return this.stamp.update(seconds) || moved || isRippling;
   }
 
   /** Places where one rope lies on the other. */
@@ -159,15 +178,23 @@ export class BoardView {
   /** The place on a rope that is farthest from all other ropes. */
   quietSpot(id: number, remaining?: ReadonlySet<number>): Vector3 {
     const { points, count } = this.ropes.shapes[id];
+    const others = this.ropes.shapes.filter((other) => other.id !== id && (!remaining || remaining.has(other.id)));
     let best = 0;
     let bestRoom = -1;
-    for (let i = 0; i < count; i++) {
-      let room = Math.min(i, count - 1 - i) * 0.4;
-      for (const other of this.ropes.shapes) {
-        if (other.id === id || (remaining && !remaining.has(other.id))) continue;
-        for (let j = 0; j < other.points.length && room > bestRoom; j += 6) {
-          room = Math.min(room, Math.hypot(points[i * 3] - other.points[j], points[i * 3 + 1] - other.points[j + 1]));
+    // The jet asks for many ropes at once, so this has to be quick. It compares squares and starts
+    // in the middle, where the most room is likely. Then it can give up on most other places early.
+    for (let k = 0; k < count; k++) {
+      const i = (count >> 1) + (k % 2 ? (k + 1) >> 1 : -(k >> 1));
+      if (i < 0 || i >= count) continue;
+      const x = points[i * 3];
+      const y = points[i * 3 + 1];
+      let room = (Math.min(i, count - 1 - i) * 0.4) ** 2;
+      for (const { points: near } of others) {
+        for (let j = 0; j < near.length && room > bestRoom; j += 6) {
+          const away = (x - near[j]) ** 2 + (y - near[j + 1]) ** 2;
+          if (away < room) room = away;
         }
+        if (room <= bestRoom) break;
       }
       if (room > bestRoom) [bestRoom, best] = [room, i];
     }
@@ -180,9 +207,9 @@ export class BoardView {
     this.stamp.dispose();
     this.ropes.dispose();
     this.popup.dispose();
-    this.postmark?.geometry.dispose();
-    this.postmark?.material.map?.dispose();
-    this.postmark?.material.dispose();
+    this.postmark.geometry.dispose();
+    this.postmark.material.map?.dispose();
+    this.postmark.material.dispose();
   }
 
   private hideCoveredBalls(): void {
@@ -191,6 +218,14 @@ export class BoardView {
       if (ball) this.ropes.states[contact.lower][ball] = 0;
     }
   }
+}
+
+/** Thick ropes are easy to read and to tap. Crowded boards leave less room for them. */
+function girthFor({ thickness }: Level, result: Tangle): Girth {
+  if (thickness > 1) return girthOf(thickness, 0.45 + thickness * 0.55);
+  const wish = 1.3 - (result.ropes.length - 18) * 0.0065;
+  const rope = Math.max(1, Math.min(wish, 1.3, (roomBetween(result) + 0.5) / 2.8));
+  return girthOf(rope, 0.45 + rope * 0.55);
 }
 
 export const labelOf = ({ country, number }: Level) =>

@@ -3,29 +3,28 @@ import { print, sheet, type PictureLayer } from '../core/picture';
 import { COUNTRIES, type Country } from '../levels/countries';
 import { blossom, leaf, star } from '../levels/pictures/parts';
 
+/** The things are pressed flat, so even the highest leaf stays below the stamp. */
+const FLATNESS = 0.45;
+
 /**
- * Travel things that lie on the table around the stamp. They use the same coordinates as the
- * pictures: the stamp covers x -7 to 107 and y -7 to 153, everything else is table.
+ * Travel things that peek out from behind the stamp. They use the same coordinates as the
+ * pictures: the stamp covers x -7 to 107 and y -7 to 153, everything else is table. Nothing lies
+ * below the stamp, because the buttons need a calm place.
  */
 export function tableProps(country: Country['id']): PictureLayer[] {
-  const { ink, theme, lon } = COUNTRIES[country];
-  const souvenir = OWN[country];
-  if (souvenir) return [...SHARED, ...souvenir()];
-  const variation = (lon % 13) * 0.6;
-  const foreground = {
-    coast: () => place(palm(), 98, 204, 8, 1),
-    desert: () => place(coins(), 86, 170, 8),
-    garden: () => place(branch(), 89, 179, 12, 1),
-    city: () => place(coffee(), 95, 181, 0),
-    alpine: () => place(compass(), 90, 179, 15 + variation),
-  };
-  return [...SHARED, ...foreground[theme](), ...place(boardingPass(ink), -7, 179, variation - 10),
-    ...place(luggageTag(), -33, -12, variation - 20)];
+  const { ink, theme } = COUNTRIES[country];
+  const souvenir = OWN[country] ?? theme;
+  return [
+    ...place(envelope(), 128, 12, 14),
+    ...place(passport(), -30, 118, -13),
+    ...place(boardingPass(ink), 134, 108, 82),
+    ...SOUVENIRS[souvenir](),
+  ].map((layer) => ({ ...layer, z: layer.z * FLATNESS }));
 }
 
 /** Turns a group of layers around a point and moves them. */
-function place(layers: PictureLayer[], x: number, y: number, degrees: number, lift = 0): PictureLayer[] {
-  return layers.map((layer) => ({ ...layer, z: layer.z + lift, path: move(turn(layer.path, degrees, 0, 0), x, y) }));
+function place(layers: PictureLayer[], x: number, y: number, degrees: number): PictureLayer[] {
+  return layers.map((layer) => ({ ...layer, path: move(turn(layer.path, degrees, 0, 0), x, y) }));
 }
 
 /** All props are drawn around 0, 0. */
@@ -136,9 +135,6 @@ function branch(): PictureLayer[] {
   ];
 }
 
-const petals = (...spots: [number, number, number][]): PictureLayer[] =>
-  spots.flatMap(([x, y, angle]) => place(sheet(0.3, '#ffb7cb', leaf([-4, 0], [4, 0], 2.6, 0)), x, y, angle));
-
 function luggageTag(): PictureLayer[] {
   return [
     ...sheet(0.3, '#7a3527', ribbon(join(curve([-20, 0], [-34, -8], [-44, 4], [-34, 12], [-20, 1])), 1.8)),
@@ -148,30 +144,14 @@ function luggageTag(): PictureLayer[] {
   ];
 }
 
-const SHARED: PictureLayer[] = [
-  ...place(envelope(), 128, 12, 14),
-  ...place(passport(), -30, 118, -13),
-];
-
-const OWN: Partial<Record<Country['id'], () => PictureLayer[]>> = {
-  welcome: () => [
-    ...place(compass(), 90, 176, 0),
-    ...place(luggageTag(), 0, 172, -10),
-    ...place(boardingPass('#12a5a0'), -36, -16, -20),
-  ],
-  france: () => [
-    ...place(coffee(), 95, 180, 0),
-    ...place(boardingPass('#e4453a'), -4, 176, 9),
-    ...place(compass(), -36, 6, 20),
-  ],
-  egypt: () => [
-    ...place(palm(), 104, 200, 0, 1),
-    ...place(coins(), 8, 168, 0),
-    ...place(boardingPass('#1ba6a0'), -36, -6, -18),
-  ],
-  japan: () => [
-    ...place(branch(), -2, 172, -8, 1),
-    ...petals([84, 168, 20], [98, 180, -50], [70, 184, 80], [-30, 20, 10], [-22, 38, 60], [112, 100, 30]),
-    ...place(boardingPass('#26315f'), 132, 150, 74),
-  ],
+/** What lies in the upper left corner. Every kind of country has its own. */
+const SOUVENIRS = {
+  tag: () => place(luggageTag(), -12, -8, -24),
+  coast: () => place(palm(), -8, 14, 36),
+  desert: () => place(coins(), 0, -15, -8),
+  garden: () => place(branch(), 22, -12, -14),
+  city: () => place(coffee(), 4, -13, 0),
+  alpine: () => place(compass(), 6, -10, -24),
 };
+
+const OWN: Partial<Record<Country['id'], keyof typeof SOUVENIRS>> = { welcome: 'tag', france: 'city', egypt: 'desert', japan: 'garden' };

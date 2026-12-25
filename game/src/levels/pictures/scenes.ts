@@ -75,20 +75,20 @@ function mosque(s: Studio, marble = false) {
   s.trace(3, door);
   s.trace(1, path([15, 67], [34, 67]), path([66, 67], [85, 67]));
   s.trace(4, path([7, 107], [93, 107]));
-  s.trace(2, path([29, 133], [43, 107], [57, 107], [71, 133]));
+  s.trace(2, path([29, 133], [43, 113], [57, 113], [71, 133]));
 }
 
 function spire(s: Studio, style: 'minar' | 'spire' | 'beacon' | 'clock') {
   const minar = style === 'minar', beacon = style === 'beacon', clock = style === 'clock';
-  s.skyScene(beacon);
+  s.skyScene(beacon, false);
   const h = beacon ? 52 : clock ? 37 : 25;
-  const w = minar ? 5 : beacon ? 12 : clock ? 15 : 7;
-  const base = clock ? 15 : beacon ? 20 : minar ? 12 : 8;
+  const w = minar ? 6 : beacon ? 12 : clock ? 15 : 7;
+  const base = clock ? 15 : beacon ? 20 : minar ? 15 : 8;
   const shaft = facet([50 - w, h], [50 + w, h], [50 + base, 106], [50 - base, 106]);
   const fill = clock ? gold : white;
   s.paper(3, fill, shaft);
   s.paint(3.1, clock ? '#c6812d' : '#adcee5', facet([50, h], [50 + w, h], [50 + base, 106], [50, 106]));
-  if (clock || beacon) s.trace(8, shaft);
+  if (clock || beacon) s.trace(8, facet([50 - w, h], [50 + w, h], [50 + base, 99], [50 - base, 99]));
   else s.trace(3, path([43, 37], [50 - base, 104]), path([57, 37], [50 + base, 104]));
   if (clock || beacon) {
     s.paper(4, beacon ? coral : s.base, facet([50 - w - 3, h], [50, h - 24], [50 + w + 3, h]));
@@ -109,22 +109,40 @@ function spire(s: Studio, style: 'minar' | 'spire' | 'beacon' | 'clock') {
       s.paper(5.8, amber, circle(50, 45, 4));
     }
   } else {
-    s.paper(3.8, ink, box(49, 7, 2, 25));
-    s.paper(4, cream, ellipse(50, h, 9, 7));
+    if (minar) {
+      const jade = '#065244';
+      // Tapered concrete ribs, green glass, and a lantern below the finial.
+      s.paint(3.2, jade, facet([46, h], [54, h], [61, 98], [39, 98]));
+      s.paint(3.3, '#149f83', facet([47, h], [50, h], [50, 98], [41, 98]));
+      s.paint(3.4, white, ...[-1, 1].map((side) => ribbon(path([50 + side * 2, h], [50 + side * 5, 97]), 1.8)));
+      s.paper(3.5, jade, box(44, 18, 12, 14, 2));
+      s.paint(3.6, cream, ...row(3, (i) => box(45 + 3.8 * i, 19, 2, 13)));
+      s.paper(3.8, white, closed(arc(50, 19, 7, 180, 360, 6)));
+      s.paper(4, jade, box(49, 6, 2, 9), box(42, 18, 16, 2, 1));
+      s.paper(4.1, gold, circle(50, 7, 1.9));
+    } else {
+      s.paper(3.8, ink, box(49, 7, 2, 25));
+      s.paper(4, cream, ellipse(50, h, 9, 7));
+    }
     s.trace(2, circle(50, h, 8));
     s.trace(1, path([50, 6], [50, 17]));
     const tiers = minar ? [37, 48, 59, 70] : [37, 49, 75];
     for (const y of tiers) {
-      const reach = !minar && y === 49 ? 20 : 18;
-      s.paper(4.2, minar ? cream : s.red, box(50 - reach, y - 3, reach * 2, 6, 3));
+      const reach = minar ? 10 + (y - 37) / 7 : y === 49 ? 20 : 18;
+      s.paper(4.2, minar ? cream : s.red, box(50 - reach, y - 2, reach * 2, minar ? 3.5 : 6, 1.5));
       s.paint(4.3, minar ? s.base : ink, box(51 - reach, y, reach * 2 - 2, 1.3));
-      s.trace(reach > 14 ? 2 : 1, path([50 - reach, y], [50 + reach, y]));
+      const span = minar ? 18 : reach;
+      s.trace(2, path([50 - span, y], [50 + span, y]));
     }
     if (minar) {
-      for (let i = 0; i < 5; i++) {
-        const x = 22 + i * 14;
-        s.paper(5 + i * 0.1, i % 2 ? '#b3dce3' : cream, leaf([50, 109], [x, 74 + Math.abs(i - 2) * 4], 7, 1));
+      for (const i of [-3, 3, -2, 2, -1, 1, 0]) {
+        const x = 50 + i * 10;
+        const y = 72 + Math.abs(i) * 3;
+        const z = 5.8 - Math.abs(i) * 0.25;
+        s.paper(z, i % 2 ? '#e8f6ee' : cream, leaf([50, 108], [x, y], 8.5));
+        s.paint(z + 0.1, '#9acfc6', leaf([50, 108], [x, y + 3], 3, -2));
       }
+      s.paint(5.95, '#065244', closed(arc(50, 105, 6, 180, 360, 12)));
       s.trace(2, path([23, 104], [24, 82], [38, 91]), path([62, 91], [76, 82], [77, 104]));
     }
   }
@@ -276,7 +294,7 @@ function temple(s: Studio, steps = false) {
 }
 
 function oasis(s: Studio, desert = false) {
-  s.skyScene();
+  s.skyScene(false, false);
   const bend = 32 + s.variant % 8;
   const trunk = curve([14, 119], [21, 83], [bend, 49]);
   s.paper(3, desert ? '#e29346' : s.sea, below(wave(-5, 105, 85, 5, 94)));
@@ -284,7 +302,7 @@ function oasis(s: Studio, desert = false) {
   s.paper(4.5, desert ? '#933a36' : cream, below(curve([-5, 105], [37, 110], [106, 129])));
   s.paper(5, wood, ribbon(trunk, 7));
   s.paint(5.1, '#ef9661', ribbon(trunk, 2));
-  s.trace(3, trunk);
+  s.trace(3, curve([14, 115], [21, 83], [bend, 49]));
   for (const [i, tip] of ([[6, 65], [5, 40], [17, 19], [42, 13], [63, 28], [76, 57], [51, 77]] as Point[]).entries()) {
     const from: Point = [bend, 49];
     const blade = leaf(from, tip, 5.7, i < 3 ? 5 : -5);
@@ -312,7 +330,7 @@ function falls(s: Studio) {
   }
   s.water(106, 6);
   s.paper(7, white, ...row(6, (i) => cloud(i * 16 + 8, 113, 1 + i % 2 * 0.5)));
-  s.trace(3, circle(s.variant % 2 ? 21 : 79, 20 + s.variant % 6, 12));
+  s.trace(3, circle(s.variant % 2 ? 21 : 79, 18 + s.variant % 3, 12));
   s.trace(4, wave(6, 94, 112, 4, 33), wave(6, 94, 126, 2, 41));
 }
 

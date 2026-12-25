@@ -1,5 +1,7 @@
-import { PerspectiveCamera, Plane, Raycaster, Scene, Vector2, Vector3, WebGLRenderer, type Texture } from 'three';
+import { PerspectiveCamera, Plane, Raycaster, Scene, Vector2, Vector3, WebGLRenderer, type Object3D, type Texture } from 'three';
 import gsap from 'gsap';
+import { Air } from './air';
+import { paintAgain } from './painted';
 
 const MAX_PIXEL_RATIO = 2;
 const MIN_PIXEL_RATIO = 1;
@@ -40,19 +42,29 @@ interface Pose {
 export class Stage {
   readonly scene = new Scene();
   readonly camera = new PerspectiveCamera(24, 1, 60, 2600);
+  /** Toys that fly in front of the board. */
+  readonly air = new Air();
   /** Called before each drawn frame. Return true to keep drawing. */
   readonly updaters = new Set<(seconds: number) => boolean>();
   readonly onDraw = new Set<() => void>();
   private zoomReset: gsap.core.Tween | null = null;
   onResize: () => void = () => {};
+  /** Called when the graphics chip had forgotten everything and is back. Canvases on the pages are empty, too. */
+  onRestored: () => void = () => {};
   /** A short shake of the camera, in picture units. */
   shake = 0;
   revision = 0;
 
   private readonly renderer: WebGLRenderer;
   private readonly spot = new Vector3();
+  /** How far a blow has thrown the camera out of its pose: angles in degrees, and the share of the way by which it is closer. */
+  private readonly lean = { tilt: 0, turn: 0, near: 0 };
+  /** How far it leans over because it flies a curve. */
+  private readonly bank = { tilt: 0, turn: 0 };
   private readonly pose: Pose = { x: 0, y: 0, tilt: 0, turn: 0, distance: 600, shiftX: 0, shiftY: 0 };
   private shot: (() => Shot) | null = null;
+  /** Where the camera stands for the current shot, without anything on top. */
+  private base: Pose = { ...this.pose };
   private flight: gsap.core.Tween | null = null;
   private zoom = 1;
   private panX = 0;
@@ -71,9 +83,20 @@ export class Stage {
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.setClearColor(0x14304f);
+    // Asking for mistakes in a shader stops everything until the graphics chip has built it.
+    this.renderer.debug.checkShaderErrors = import.meta.env.DEV;
     // Phones may take the graphics memory away while the app is in the background.
-    canvas.addEventListener('webglcontextrestored', () => (this.dirty = true));
+    canvas.addEventListener('webglcontextrestored', () => {
+      paintAgain();
+      this.dirty = true;
+      this.onRestored();
+    });
     new ResizeObserver(() => this.resize()).observe(canvas);
+    // The bars of the phone may change without any change of the canvas.
+    window.addEventListener('resize', () => {
+      if (this.shot) this.base = this.findPose(this.shot());
+      this.dirty = true;
+    });
     this.resize();
   }
 
@@ -100,14 +123,14 @@ export class Stage {
     this.flight = null;
     this.shot = shot;
     this.resetZoom(seconds);
-    const target = this.findPose(shot());
+    this.base = this.findPose(shot());
     if (seconds === 0) {
-      Object.assign(this.pose, target);
+      Object.assign(this.pose, this.base);
       this.aim();
       this.dirty = true;
       return null;
     }
-    this.flight = gsap.to(this.pose, { ...target, duration: seconds, ease, onUpdate: this.invalidate });
+    this.flight = gsap.to(this.pose, { ...this.base, duration: seconds, ease, onUpdate: this.invalidate });
     return this.flight;
   }
 
@@ -119,17 +142,31 @@ export class Stage {
   /** Extra turning on top of the current shot, for looking around a finished picture. */
   lookAround(turn: number, tilt: number, seconds: number): void {
     if (!this.shot) return;
-    const base = this.shot();
+    // The whole pose, because this may cut a flight short that was still on its way to the shot.
+    const { base } = this;
+    const target = { ...base, turn: base.turn + turn, tilt: base.tilt + tilt };
     this.flight?.kill();
     if (seconds === 0) {
-      this.pose.turn = base.turn + turn;
-      this.pose.tilt = base.tilt + tilt;
+      Object.assign(this.pose, target);
       this.dirty = true;
       return;
     }
-    this.flight = gsap.to(this.pose, {
-      turn: base.turn + turn, tilt: base.tilt + tilt, duration: seconds, ease: 'power2.out', onUpdate: this.invalidate,
+    this.flight = gsap.to(this.pose, { ...target, duration: seconds, ease: 'power2.out', onUpdate: this.invalidate });
+  }
+
+  /** Something heavy happens: the camera is thrown off its place and swings back. */
+  kick(near: number, tilt = 0, turn = 0): void {
+    gsap.fromTo(this.lean, { near, tilt, turn }, {
+      near: 0, tilt: 0, turn: 0, duration: 0.75, ease: 'elastic.out(1.1, 0.36)', overwrite: true, onUpdate: this.invalidate,
     });
+  }
+
+  /** The camera leans over on its way like a plane in a curve. It is straight again when it arrives. */
+  swoop(seconds: number, tilt: number, turn: number): void {
+    gsap.killTweensOf(this.bank);
+    gsap.timeline({ onUpdate: this.invalidate })
+      .to(this.bank, { tilt, turn, duration: seconds * 0.45, ease: 'sine.out' })
+      .to(this.bank, { tilt: 0, turn: 0, duration: seconds * 0.55, ease: 'sine.inOut' });
   }
 
   zoomBy(factor: number, x: number, y: number): void {
@@ -187,6 +224,20 @@ export class Stage {
   /** Prepares the shaders of everything in the scene, also of parts that are still hidden. */
   prepare(): void {
     this.renderer.compile(this.scene, this.camera);
+    this.renderer.compile(this.air.scene, this.air.camera);
+  }
+
+  /** Draws a view right away. Nobody sees it, because the next picture follows before the screen refreshes. */
+  rehearse(shot: () => Shot): void {
+    const next = this.shot;
+    this.show(shot);
+    // Hidden things as well, or their great moment would have to wait until the graphics chip knows them.
+    const hidden: Object3D[] = [];
+    for (const scene of [this.scene, this.air.scene]) scene.traverse((thing) => void (thing.visible || hidden.push(thing)));
+    for (const thing of hidden) thing.visible = true;
+    this.draw();
+    for (const thing of hidden) thing.visible = false;
+    if (next) this.show(next);
   }
 
   invalidate = (): void => {
@@ -209,8 +260,22 @@ export class Stage {
     this.shake = this.shake > 0.01 ? this.shake * Math.exp(-9 * seconds) : 0;
     this.aim();
     for (const draw of this.onDraw) draw();
-    this.renderer.render(this.scene, this.camera);
+    this.draw();
     if (isInFlow) this.watchSpeed(seconds, (performance.now() - start) / 1000);
+  }
+
+  private draw(): void {
+    const { renderer, air } = this;
+    if (air.isOpaque) {
+      renderer.render(air.scene, air.camera);
+      return;
+    }
+    renderer.render(this.scene, this.camera);
+    if (air.isEmpty) return;
+    renderer.autoClear = false;
+    renderer.clearDepth();
+    renderer.render(air.scene, air.camera);
+    renderer.autoClear = true;
   }
 
   /** Scene position to CSS pixels. */
@@ -247,31 +312,39 @@ export class Stage {
     this.revision++;
     this.width = clientWidth;
     this.height = clientHeight;
-    const costLimit = Math.sqrt(PIXEL_LIMIT / (clientWidth * clientHeight));
-    this.renderer.setPixelRatio(Math.min(this.pixelRatio, Math.max(1, costLimit)));
     this.renderer.setSize(clientWidth, clientHeight, false);
+    this.sharpen();
     this.camera.aspect = clientWidth / clientHeight;
     this.camera.updateProjectionMatrix();
+    this.air.resize(clientWidth, clientHeight);
     if (this.shot) {
       this.flight?.kill();
-      Object.assign(this.pose, this.findPose(this.shot()));
+      this.base = this.findPose(this.shot());
+      Object.assign(this.pose, this.base);
     }
     this.aim();
     this.dirty = true;
     this.onResize();
   }
 
+  /** As sharp as the screen, but never more pixels than the graphics chip can fill in time. */
+  private sharpen(): void {
+    const costLimit = Math.sqrt(PIXEL_LIMIT / (this.width * this.height));
+    this.renderer.setPixelRatio(Math.min(this.pixelRatio, Math.max(1, costLimit)));
+  }
+
   private previousPose: number[] = [];
 
   private aim(): void {
-    const { pose } = this;
+    const { pose, lean, bank } = this;
     const wobble = this.shake * Math.sin(this.clock * 75);
-    const params = [pose.x, pose.y, pose.turn, pose.tilt, pose.distance, pose.shiftX, pose.shiftY, this.panX, this.panY, this.zoom, wobble];
+    const [turn, tilt, distance] = [pose.turn + lean.turn + bank.turn, pose.tilt + lean.tilt + bank.tilt, (pose.distance * (1 - lean.near)) / this.zoom];
+    const params = [pose.x, pose.y, turn, tilt, distance, pose.shiftX, pose.shiftY, this.panX, this.panY, wobble];
     if (params.some((value, i) => value !== this.previousPose[i])) {
       this.previousPose = params;
       this.revision++;
     }
-    this.place({ ...pose, x: pose.x + this.panX + wobble, y: pose.y + this.panY + wobble * 0.6, distance: pose.distance / this.zoom });
+    this.place({ x: pose.x + this.panX + wobble, y: pose.y + this.panY + wobble * 0.6, turn, tilt, distance });
     this.camera.setViewOffset(this.width, this.height, pose.shiftX, pose.shiftY, this.width, this.height);
   }
 
@@ -338,9 +411,12 @@ export class Stage {
   private watchSpeed(seconds: number, work: number): void {
     const isChipSlow = seconds > SLOW_FRAME && work < seconds * 0.4;
     this.slowFrames = isChipSlow ? this.slowFrames + 1 : Math.max(0, this.slowFrames - 1);
-    if (this.slowFrames < 20 || this.pixelRatio <= MIN_PIXEL_RATIO) return;
+    const now = this.renderer.getPixelRatio();
+    if (this.slowFrames < 20 || now <= MIN_PIXEL_RATIO) return;
     this.slowFrames = 0;
-    this.pixelRatio = Math.max(MIN_PIXEL_RATIO, this.pixelRatio - 0.25);
-    this.resize();
+    this.pixelRatio = Math.max(MIN_PIXEL_RATIO, now - 0.25);
+    // In the middle of a flight, too. The canvas is empty after its size has changed.
+    this.sharpen();
+    this.draw();
   }
 }

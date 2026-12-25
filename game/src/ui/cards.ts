@@ -1,35 +1,57 @@
 import gsap from 'gsap';
-import { reducedMotion } from '../animations/motion';
-import type { Sounds } from '../audio/sounds';
-import type { Country } from '../levels/countries';
-import { SKINS, unlockText, type Gift } from '../rewards';
-import type { Save } from '../save';
-import { patternCanvas } from '../scene/table';
-import { byId, icon, onPress, onTap } from './dom';
-import { drawRopeSample, SKIN_NAMES } from './ropeSample';
+import { bringBack, comeIn, isThere, pop, sendOff } from '../animations/motion';
+import type { Power } from '../core/powers';
+import { volumeOf, type Save } from '../save';
+import { byId, onTap } from './dom';
 import './rewardCenter.css';
 
-/** Lets a card jump onto the screen. */
-function open(id: string): void {
+/** Seconds in which a heavy card falls and stops bouncing, and until it hits for the first time. */
+const HEAVY_FALL = 0.7;
+export const HEAVY_HIT = HEAVY_FALL / 2.75;
+
+const cardOf = (screen: HTMLElement) => screen.firstElementChild as HTMLElement;
+
+/** Lets a card jump onto the screen, or a heavy one fall onto it. What is on it follows piece by piece. */
+export function openCard(id: string, isHeavy = false): void {
   const screen = byId(id);
-  screen.hidden = false;
-  if (reducedMotion()) return;
+  const card = cardOf(screen);
+  bringBack(screen);
+  card.inert = false;
+  // The last way in may have been cut short.
+  gsap.set([screen, card], { clearProps: 'opacity,transform' });
   gsap.fromTo(screen, { opacity: 0 }, { opacity: 1, duration: 0.16, overwrite: true });
-  const card = screen.firstElementChild;
-  gsap.fromTo(card, { scale: 0.7, y: 40 }, { scale: 1, y: 0, duration: 0.34, ease: 'back.out(1.9)', overwrite: true });
+  gsap.fromTo(card, isHeavy ? { scale: 1, y: -window.innerHeight * 0.9, rotate: 11 } : { scale: 0.5, y: 130, rotate: -7 }, {
+    scale: 1, y: 0, rotate: 0, duration: isHeavy ? HEAVY_FALL : 0.46, ease: isHeavy ? 'bounce.out' : 'back.out(1.8)', overwrite: true,
+  });
+  comeIn([...card.children].filter((part) => !(part as HTMLElement).hidden), isHeavy ? HEAVY_HIT * 1000 : 70, 38);
 }
 
-const close = (id: string): void => {
-  byId(id).hidden = true;
-};
+/** A card on its way out no longer counts. */
+export const isCardOpen = (id: string): boolean => isThere(byId(id));
+
+/**
+ * Lets a card drop off the screen. Whatever comes next does not wait for it, and the card can be opened again
+ * at any time. Until it is gone, its shade still catches fingers, so a second tap never lands on the board.
+ */
+export function closeCard(id: string): void {
+  const screen = byId(id);
+  const card = cardOf(screen);
+  card.inert = true;
+  gsap.killTweensOf([screen, card]);
+  sendOff(screen, 220, [card, 'transform', 'translateY(70px) scale(.7)'], [screen, 'opacity', '0']);
+}
 
 /** Pause and settings share one card. */
 export class MenuCard {
   onResume: () => void = () => {};
   onRestart: () => void = () => {};
   onHome: () => void = () => {};
+  onHelp: () => void = () => {};
   onChange: () => void = () => {};
+  /** Called again and again while the finger is on the volume of the music. */
+  onVolume: () => void = () => {};
   private readonly save: Save;
+  private readonly volume = byId<HTMLInputElement>('set-music');
 
   constructor(save: Save) {
     this.save = save;
@@ -37,29 +59,45 @@ export class MenuCard {
     onTap('menu-close', () => this.leave(this.onResume));
     onTap('restart', () => this.leave(this.onRestart));
     onTap('go-home', () => this.leave(this.onHome));
-    for (const key of ['sound', 'buzz', 'calm'] as const) {
+    onTap('menu-help', () => this.leave(this.onHelp));
+    for (const key of ['sound', 'buzz'] as const) {
       byId<HTMLInputElement>(`set-${key}`).addEventListener('change', (event) => {
         save[key] = (event.target as HTMLInputElement).checked;
         this.onChange();
       });
     }
+    this.volume.addEventListener('input', () => {
+      save.volume = Number(this.volume.value);
+      this.showVolume();
+      pop(byId('music-level'));
+      this.onVolume();
+    });
   }
 
   get isOpen(): boolean {
-    return !byId('menu').hidden;
+    return isCardOpen('menu');
   }
 
   show(whilePlaying: boolean): void {
     byId('menu-title').textContent = whilePlaying ? 'Paused' : 'Settings';
-    byId('resume').hidden = byId('menu-actions').hidden = !whilePlaying;
+    byId('resume').hidden = byId('menu-actions').hidden = byId('menu-help').hidden = !whilePlaying;
     byId<HTMLInputElement>('set-sound').checked = this.save.sound;
     byId<HTMLInputElement>('set-buzz').checked = this.save.buzz;
-    byId<HTMLInputElement>('set-calm').checked = reducedMotion();
-    open('menu');
+    this.volume.value = String(volumeOf(this.save));
+    this.showVolume();
+    openCard('menu');
+  }
+
+  private showVolume(): void {
+    const volume = volumeOf(this.save);
+    const text = volume === 0 ? 'Off' : `${volume}%`;
+    byId('music-level').textContent = text;
+    this.volume.setAttribute('aria-valuetext', text);
+    this.volume.style.setProperty('--part', String(volume / 100));
   }
 
   leave(next: () => void = this.onResume): void {
-    close('menu');
+    closeCard('menu');
     next();
   }
 }
@@ -67,118 +105,72 @@ export class MenuCard {
 export class LostCard {
   onRetry: () => void = () => {};
   onHome: () => void = () => {};
+  onKeep: () => void = () => {};
 
   constructor() {
+    onTap('keep', () => this.leave(this.onKeep));
     onTap('retry', () => this.leave(this.onRetry));
     onTap('lost-home', () => this.leave(this.onHome));
   }
 
   get isOpen(): boolean {
-    return !byId('lost').hidden;
+    return isCardOpen('lost');
   }
 
   back(): void {
     if (this.isOpen) this.leave(this.onHome);
   }
 
-  show(share: number): void {
+  /** `price` is null when the player cannot pay for a second chance. */
+  show(share: number, price: number | null, winStreak: number): void {
     const percent = Math.round(share * 100);
+    byId('keep').hidden = price === null;
+    byId('keep').setAttribute('aria-label', `Keep going with two hearts for ${price} hints`);
+    byId('keep-price').textContent = String(price);
+    byId('at-stake').hidden = winStreak < 2;
+    byId('at-stake').querySelector('span')!.textContent = price === null ? `Your win streak of ${winStreak} ends` : `Keep going to save your win streak of ${winStreak}`;
     byId('lost-text').textContent = percent >= 75 ? `So close: ${percent}% done!` : `${percent}% done`;
-    open('lost');
-    const fill = byId('lost-fill');
-    if (reducedMotion()) {
-      gsap.set(fill, { scaleX: share });
-      return;
+    openCard('lost', true);
+    gsap.fromTo('#lost-fill', { scaleX: 0 }, { scaleX: share, duration: 0.8, delay: HEAVY_HIT + 0.25, ease: 'back.out(1.4)' });
+    // The heart breaks when the card hits the board.
+    for (const [half, side] of [['.half.left', -1], ['.half.right', 1]] as const) {
+      gsap.fromTo(half, { x: 0, y: 0, rotate: 0 }, { x: side * 10, y: 3, rotate: side * 14, duration: 1, delay: HEAVY_HIT + 0.2, ease: 'elastic.out(1.4, 0.32)' });
     }
-    gsap.fromTo(fill, { scaleX: 0 }, { scaleX: share, duration: 0.6, delay: 0.2, ease: 'power2.out' });
-    gsap.fromTo('.half.left', { x: 0, rotate: 0 }, { x: -9, rotate: -13, duration: 0.5, delay: 0.2, ease: 'back.out(3)' });
-    gsap.fromTo('.half.right', { x: 0, rotate: 0 }, { x: 9, rotate: 13, duration: 0.5, delay: 0.2, ease: 'back.out(3)' });
   }
 
   private leave(next: () => void): void {
-    close('lost');
+    closeCard('lost');
     next();
   }
 }
 
-/** The wardrobe: ropes the player has won. */
-export class RopesCard {
-  onChange: () => void = () => {};
-  private readonly save: Save;
-  private changed = false;
-  private readonly list = byId('skins');
-  private readonly note = byId('ropes-note');
-  private readonly count = document.createElement('span');
-  private previous: HTMLElement | null = null;
+/** None left of a helper: here is one more. */
+export class RefillCard {
+  onTake: (power: Power) => void = () => {};
+  onLeave: () => void = () => {};
+  private power: Power = 'bomb';
 
-  constructor(save: Save) {
-    this.save = save;
-    byId('ropes-title').textContent = 'Ropes';
-    byId('ropes-title').append(this.count);
-    this.note.setAttribute('role', 'status');
-    this.note.setAttribute('aria-live', 'polite');
-    onTap('ropes-close', () => this.leave());
-    byId('ropes').addEventListener('keydown', (event) => {
-      if (event.key === 'Escape') this.leave();
-    });
+  constructor() {
+    onTap('refill-take', () => this.leave(() => this.onTake(this.power)));
+    onTap('refill-close', () => this.leave(this.onLeave));
   }
 
   get isOpen(): boolean {
-    return !byId('ropes').hidden;
+    return isCardOpen('refill');
   }
 
-  show(): void {
-    this.changed = false;
-    this.save.newSkin = false;
-    this.previous = document.activeElement as HTMLElement | null;
-    byId('home').inert = true;
-    this.fill();
-    open('ropes');
-    this.list.scrollTop = 0;
-    byId('ropes-close').focus({ preventScroll: true });
+  show(power: Power, name: string): void {
+    this.power = power;
+    byId('refill-sign').setAttribute('href', `#p-${power}`);
+    byId('refill-title').textContent = `No ${name}s left`;
+    byId('refill-text').textContent = `Take one more ${name} for this level.`;
+    openCard('refill');
+    byId('refill-take').focus({ preventScroll: true });
   }
 
-  leave(): void {
-    close('ropes');
-    byId('home').inert = false;
-    if (this.changed) this.onChange();
-    this.previous?.focus({ preventScroll: true });
-  }
-
-  private fill(): void {
-    const { skins, skin } = this.save;
-    this.count.textContent = `${skins.length} / ${SKINS.length}`;
-    this.note.textContent = `${SKIN_NAMES[skin]} equipped`;
-    const order = [skin, ...skins.filter((id) => id !== skin), ...SKINS.map((_, i) => i).filter((i) => !skins.includes(i))];
-    this.list.replaceChildren(...order.map((i) => {
-      const item = SKINS[i];
-      const owned = skins.includes(i);
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'rope-choice';
-      button.dataset.rarity = item.rarity;
-      button.setAttribute('aria-label', `${item.name}, ${item.rarity}, ${owned ? 'equip' : 'locked, ' + unlockText(item)}`);
-      if (owned) button.setAttribute('aria-pressed', String(i === skin));
-      button.innerHTML = `<small>${item.rarity}</small><span>${item.name}</span><i>${icon(owned ? 'check' : 'lock')}</i>`;
-      const canvas = document.createElement('canvas');
-      drawRopeSample(canvas, i, 110, 66);
-      button.querySelector('span')!.before(canvas);
-      onPress(button, () => {
-        this.list.querySelector('.preview')?.classList.remove('preview');
-        if (!owned) {
-          button.classList.add('preview');
-          this.note.textContent = `${item.name} · ${unlockText(item)}`;
-          return;
-        }
-        this.note.textContent = `${item.name} equipped`;
-        if (i === this.save.skin) return;
-        this.list.querySelector('[aria-pressed="true"]')?.setAttribute('aria-pressed', 'false');
-        button.setAttribute('aria-pressed', 'true');
-        this.save.skin = i;
-        this.changed = true;
-      });
-      return button;
-    }));
+  leave(next: () => void = this.onLeave): void {
+    closeCard('refill');
+    next();
   }
 }
 
@@ -196,93 +188,3 @@ export const chestArt = `
   <path d="m50 37 3 6 7 1-5 5 1 7-6-4-6 4 1-7-5-5 7-1Z" fill="#a3451e"/>
   <path d="M33 20h34M13 36h20m34 0h20" stroke="#fff3ad" stroke-width="3" stroke-linecap="round"/>
   <path fill="#fff7c2" d="m14 1 3 9 9 3-9 3-3 9-3-9-9-3 9-3Zm76 3 2 6 6 2-6 2-2 6-2-6-6-2 6-2Z"/>`;
-
-/** Reveals the reward that was saved before the animation began. */
-export function showGift(gift: Gift, sounds: Sounds): Promise<void> {
-  const chest = byId('gift').querySelector('.gift-big')!;
-  chest.setAttribute('viewBox', '0 0 100 84');
-  chest.innerHTML = chestArt;
-  const prize = byId('gift-prize');
-  if (gift.kind === 'skin') {
-    const canvas = document.createElement('canvas');
-    drawRopeSample(canvas, gift.skin, 170, 150);
-    prize.replaceChildren(canvas);
-  } else {
-    prize.innerHTML = icon('bulb');
-  }
-  const title = byId('gift-title');
-  title.textContent = gift.kind === 'skin' ? SKIN_NAMES[gift.skin] : `+${gift.count} ${gift.count === 1 ? 'hint' : 'hints'}`;
-  if (gift.kind === 'skin') {
-    const label = document.createElement('small');
-    label.textContent = SKINS[gift.skin].rarity + ' rope';
-    title.prepend(label);
-  }
-  open('gift');
-  byId('gift-take').focus({ preventScroll: true });
-  sounds.play('gift');
-  let opening: gsap.core.Timeline | null = null;
-  if (reducedMotion()) {
-    gsap.set('.gift-big', { opacity: 0 });
-  } else {
-    opening = gsap.timeline()
-      .set('.gift-big', { opacity: 1, scale: 1, rotate: 0 })
-      .set([prize, '#gift-title', '#gift-take'], { opacity: 0 })
-      .to('.gift-big', { keyframes: { rotate: [0, -9, 9, -12, 12, 0] }, duration: 0.5, ease: 'none' }, 0.2)
-      .to('.gift-big', { scale: 1.6, opacity: 0, duration: 0.22, ease: 'power2.in' }, 0.7)
-      .fromTo(prize, { scale: 0.2, opacity: 0 }, { scale: 1.12, opacity: 1, duration: 0.5, ease: 'back.out(2.4)' }, 0.86)
-      .fromTo('#gift-title', { scale: 0.4, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.36, ease: 'back.out(2)' }, 1)
-      .to('#gift-take', { opacity: 1, duration: 0.2 }, 1.1);
-  }
-  return new Promise((resolve) => {
-    const listening = new AbortController();
-    byId('gift').addEventListener('click', (event) => {
-      // The first tap opens the box at once, the next one takes what is inside.
-      if (opening && opening.progress() < 1) {
-        opening.progress(1);
-        return;
-      }
-      if (!byId('gift-take').contains(event.target as Node)) return;
-      listening.abort();
-      gsap.set(['#gift-title', '#gift-take', prize], { clearProps: 'all' });
-      close('gift');
-      resolve();
-    }, { signal: listening.signal });
-  });
-}
-
-/**
- * Sweeps over the screen when a new country begins. `change` runs while everything is covered,
- * and the sweep waits for it. A tap shortens the greeting.
- */
-export async function sweepTo(country: Country, sounds: Sounds, change: () => Promise<void>): Promise<void> {
-  const screen = byId('arrival');
-  screen.style.setProperty('--accent', country.table.base);
-  screen.style.setProperty('--deep', country.table.deep);
-  screen.style.backgroundImage = `url(${patternCanvas(country.table).toDataURL()})`;
-  byId('arrival-word').textContent = country.greeting;
-  byId('arrival-name').textContent = country.name.toUpperCase();
-  screen.hidden = false;
-  if (reducedMotion()) {
-    await change();
-    await new Promise((resolve) => setTimeout(resolve, 700));
-    screen.hidden = true;
-    return;
-  }
-  sounds.play('whoosh', 0.8);
-  gsap.fromTo('.arrival-plane', { x: '-68vw', y: 44, rotate: 4 }, { x: '68vw', y: -46, rotate: -16, duration: 1.75, delay: 0.08, ease: 'none', overwrite: true });
-  gsap.fromTo('.arrival-label', { scale: 0.3, rotate: -16, opacity: 0 }, { scale: 1, rotate: -3, opacity: 1, duration: 0.5, delay: 0.26, ease: 'back.out(2)', overwrite: true });
-  await gsap.fromTo(screen, { clipPath: 'polygon(100% 0, 100% 0, 130% 100%, 130% 100%)' }, {
-    clipPath: 'polygon(-30% 0, 100% 0, 130% 100%, 0% 100%)', duration: 0.42, ease: 'power2.inOut',
-  });
-  gsap.set(screen, { clipPath: 'none' });
-  const greeting = new Promise<void>((resolve) => {
-    setTimeout(resolve, 1050);
-    screen.addEventListener('pointerdown', () => resolve(), { once: true });
-  });
-  await Promise.all([change(), greeting]);
-  sounds.play('whoosh', 1.1);
-  await gsap.fromTo(screen, { clipPath: 'polygon(-30% 0, 130% 0, 130% 100%, 0% 100%)' }, {
-    clipPath: 'polygon(-30% 0, -30% 0, 0% 100%, 0% 100%)', duration: 0.38, ease: 'power2.inOut',
-  });
-  screen.hidden = true;
-}

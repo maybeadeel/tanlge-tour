@@ -1,0 +1,41 @@
+/* The greeting of a new country. Its sky, the clouds and the jet are drawn on the board below. */
+.arrival {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  /* Room for the jet above it. */
+  padding-top: 130px;
+}
+
+.arrival-label {
+  max-width: 94vw;
+  padding: 22px 38px 24px;
+  border-radius: 26px;
+  background: var(--paper);
+  color: var(--accent);
+  text-align: center;
+  box-shadow: 0 11px 0 rgba(24, 14, 60, 0.32), 0 20px 26px rgba(24, 14, 60, 0.22);
+}
+
+.arrival-word {
+  font-size: min(56px, 13.5vw);
+  line-height: 1.05;
+  white-space: nowrap;
+}
+
+.arrival-word span { display: inline-block; }
+
+.arrival-name {
+  margin-top: 4px;
+  font-size: 23px;
+  letter-spacing: 0.24em;
+  text-indent: 0.24em;
+  white-space: nowrap;
+  color: var(--navy);
+}
+
+@media (max-height: 640px) {
+  .arrival { padding-top: 90px; }
+}

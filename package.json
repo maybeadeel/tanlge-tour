@@ -10,7 +10,8 @@
     "test": "vitest run --root game",
     "typecheck": "tsc && tsc -p game",
     "lint": "expo lint",
-    "sounds": "node game/scripts/make-sounds.mjs"
+    "sounds": "node game/scripts/make-sounds.mjs",
+    "music": "powershell -NoProfile -ExecutionPolicy Bypass -File game/scripts/make-music.ps1"
   },
   "dependencies": {
     "expo": "~58.1.5",

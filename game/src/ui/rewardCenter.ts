@@ -1,4 +1,4 @@
-import { reducedMotion } from '../animations/motion';
+import { comeIn, pop } from '../animations/motion';
 import type { Sounds } from '../audio/sounds';
 import { buzz } from '../haptics';
 import {
@@ -6,8 +6,10 @@ import {
   SKINS, towardsGift, type Gift, type Goal,
 } from '../rewards';
 import { dayOf, storeSave, type Save } from '../save';
-import { chestArt, showGift } from './cards';
+import { chestArt } from './cards';
 import { byId, icon, onPress } from './dom';
+import type { GiftCard } from './giftCard';
+import type { Page } from './nav';
 import { drawRopeSample } from './ropeSample';
 import './rewardCenter.css';
 
@@ -25,74 +27,64 @@ const flame = `<svg viewBox="0 0 42 50" aria-hidden="true">
 </svg>`;
 
 /** All claims use the same persisted reward logic, including chests skipped during travel. */
-export class RewardCenter {
+export class RewardCenter implements Page {
   onChange: () => void = () => {};
   private readonly save: Save;
   private readonly sounds: Sounds;
-  private readonly root = document.createElement('section');
+  private readonly gifts: GiftCard;
+  readonly root = document.createElement('section');
   private readonly content = document.createElement('div');
   private tab: Tab = 'Today';
-  private previous: HTMLElement | null = null;
   private showingGift = false;
   private refreshTimer?: number;
   private day = '';
 
-  constructor(save: Save, sounds: Sounds) {
+  constructor(save: Save, sounds: Sounds, gifts: GiftCard) {
     this.save = save;
     this.sounds = sounds;
+    this.gifts = gifts;
     this.root.hidden = true;
     this.root.id = 'rewards';
     this.root.className = 'screen';
-    this.root.setAttribute('role', 'dialog');
-    this.root.setAttribute('aria-modal', 'true');
     this.root.setAttribute('aria-labelledby', 'rewards-title');
-    this.root.innerHTML = `<header>
-      <h2 id="rewards-title">Rewards</h2>
-      <div class="rc-balance">${icon('bulb')}<span></span></div>
-      <button type="button" class="round red" aria-label="Close rewards">${icon('close')}</button>
-    </header>`;
+    this.root.innerHTML = `<header class="page-top"><h2 id="rewards-title">Rewards</h2><span class="page-count rc-balance" role="img">${icon('bulb')}<b></b></span></header>`;
     this.content.className = 'rc-scroll';
     this.root.append(this.content);
-    document.body.append(this.root);
-    onPress(this.root.querySelector('header button')!, () => this.close());
-    this.root.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape') this.close();
-    });
+    byId('nav').before(this.root);
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden && this.isOpen && this.day !== today()) this.fill();
+      if (!document.hidden && !this.root.hidden && this.day !== today()) this.fill();
     });
   }
 
-  get isOpen(): boolean {
-    return !this.root.hidden;
-  }
-
-  show(): void {
-    if (this.isOpen) return;
-    this.previous = document.activeElement as HTMLElement | null;
-    this.root.hidden = false;
-    byId('home').inert = true;
+  open(): void {
     const day = today();
     this.tab = checkIn(this.save, day).ready || giftIsReady(this.save) ? 'Today'
       : challenges(this.save, day).some(canCollect) ? 'Weekly'
       : milestones(this.save).some(canCollect) ? 'Milestones' : 'Today';
     this.fill();
     this.content.scrollTop = 0;
-    this.root.querySelector('button')!.focus({ preventScroll: true });
-    if (!reducedMotion()) this.root.animate([{ transform: 'translateY(8%)', opacity: 0 }, { transform: 'none', opacity: 1 }], 210);
+    this.enter(100, '.rc-chest', 'nav');
   }
 
   close(): void {
-    if (this.showingGift) {
-      byId('gift-take').click();
-      return;
-    }
     clearTimeout(this.refreshTimer);
-    this.root.hidden = true;
-    byId('home').inert = false;
-    this.previous?.focus({ preventScroll: true });
-    this.sounds.play('button');
-    this.onChange();
+    this.content.replaceChildren();
+  }
+
+  /** The back button of Android takes an opened gift. Returns false when there is none. */
+  back(): boolean {
+    if (!this.showingGift) return false;
+    byId('gift-take').click();
+    return true;
+  }
+
+  /** Everything on the page springs in, `first` the things that are not part of a tab. Then the bars fill up. */
+  private enter(delay: number, ...first: string[]): void {
+    const all = [...first, '.rc-daily', '.rc-daily h3', '.rc-daily li', '.rc-daily .rc-claim', '.rc-note', '.rc-goals li'];
+    comeIn(all.flatMap((name) => [...this.content.querySelectorAll(name)]), delay, 30);
+    this.content.querySelectorAll('.rc-meter i').forEach((bar, i) => bar.animate(
+      [{ scale: '0 1' }, { scale: '1 1' }], { duration: 800, delay: delay + 240 + i * 45, easing: 'cubic-bezier(.3, 1.4, .5, 1)', fill: 'backwards' },
+    ));
   }
 
   private fill(): void {
@@ -104,7 +96,7 @@ export class RewardCenter {
     const { save, day } = this;
     const balance = this.root.querySelector('.rc-balance')!;
     balance.setAttribute('aria-label', `${save.hints} hints`);
-    balance.querySelector('span')!.textContent = String(save.hints);
+    balance.querySelector('b')!.textContent = String(save.hints);
     const weekly = challenges(save, day);
     const permanent = milestones(save);
     const pending = [checkIn(save, day).ready, weekly.some(canCollect), permanent.some(canCollect)];
@@ -121,6 +113,7 @@ export class RewardCenter {
         this.sounds.play('button');
         this.tab = button.dataset.tab as Tab;
         this.fill();
+        this.enter(0);
         this.activeTab().focus({ preventScroll: true });
       });
     });
@@ -142,7 +135,7 @@ export class RewardCenter {
     const action = ready ? '<button type="button" class="rc-claim" data-claim="chest">Open chest</button>'
       : `${progress(miles, MILES_PER_GIFT)}<p>${miles} / ${MILES_PER_GIFT} miles</p>`;
     return `<section class="rc-chest">
-      <svg viewBox="0 0 100 84" aria-hidden="true">${chestArt}</svg>
+      <svg class="${ready ? 'ready' : ''}" viewBox="0 0 100 84" aria-hidden="true">${chestArt}</svg>
       <div><h3>Treasure chest</h3><span>${giftLabel(nextGift(this.save))}</span>${action}</div>
     </section>`;
   }
@@ -196,11 +189,13 @@ export class RewardCenter {
     storeSave(this.save);
     buzz('success');
     this.root.inert = true;
-    await showGift(gift, this.sounds);
+    await this.gifts.open(gift);
     this.root.inert = false;
     this.showingGift = false;
     this.onChange();
     this.fill();
+    // The number of hints jumps, because the prize has just arrived there.
+    if (gift.kind === 'hints') pop(this.root.querySelector('.rc-balance')!);
     this.activeTab().focus({ preventScroll: true });
   }
 }

@@ -1,0 +1,72 @@
+/* The word of a blast. The helpers themselves are drawn in 3D, see animations/powerShow.ts. */
+
+.show {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 3;
+}
+
+/* It hangs on its middle, so it can be moved to a place on the board. */
+.boom {
+  position: absolute;
+  left: 0;
+  top: 0;
+  color: #f5262f;
+  font-size: 74px;
+  font-weight: 400;
+  letter-spacing: .01em;
+  line-height: 1;
+  white-space: nowrap;
+  -webkit-text-stroke: 13px #fffaf0;
+  paint-order: stroke fill;
+  text-shadow: 0 9px 0 #a83417;
+  will-change: transform;
+}
+
+/* ---------- One more of a helper ---------- */
+
+.card.refill { gap: 10px; }
+
+.refill-art {
+  position: relative;
+  width: 128px;
+  height: 128px;
+  margin: 6px 0 2px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: radial-gradient(#fff6d6, #ffe3a3);
+}
+
+.refill-art svg {
+  width: 104px;
+  height: 104px;
+  overflow: visible;
+  filter: drop-shadow(0 5px 2px #0b264b40);
+}
+
+.refill-art b {
+  position: absolute;
+  right: -10px;
+  top: 2px;
+  padding: 5px 11px 7px;
+  border-radius: 19px;
+  background: #23a94f;
+  color: #fff;
+  box-shadow: 0 0 0 4px var(--paper), 0 5px 0 3px var(--shade);
+  font-size: 25px;
+  font-weight: 400;
+  line-height: 1;
+  transform: rotate(7deg);
+}
+
+.refill p {
+  margin-bottom: 8px;
+  color: #566089;
+  font-size: 18px;
+  line-height: 1.25;
+  text-align: center;
+  text-wrap: balance;
+}

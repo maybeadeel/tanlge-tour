@@ -1,0 +1,507 @@
+/* Everything around the board while a level is being played. */
+
+/* ---------- Top: pause, the way to the goal, hearts ---------- */
+
+.hud-top {
+  position: absolute;
+  top: calc(var(--top) + 10px);
+  left: 50%;
+  width: min(94%, 490px);
+  margin-left: max(-47%, -245px);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.hud-top .round { flex-shrink: 0; }
+
+.hud-middle {
+  flex: 1;
+  min-width: 0;
+  color: #fff;
+}
+
+.hud-heading {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.hud-title {
+  font-size: clamp(17px, 5.6vw, 23px);
+  line-height: 1;
+  letter-spacing: .02em;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  text-shadow: 0 2px 0 #0b274b73, 0 2px 5px #0b274b7d;
+}
+
+.hud-mood {
+  padding: 3px 8px 4px;
+  border-radius: 9px;
+  color: #fff;
+  background: #c22d6d;
+  box-shadow: 0 0 0 2px #ffffffc7;
+  font-size: 12px;
+  line-height: 1;
+  letter-spacing: .06em;
+}
+
+.hud-mood.boss {
+  color: #4b2a00;
+  background: #ffcf4a;
+}
+
+.hud-way {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 5px;
+}
+
+.progress {
+  position: relative;
+  flex: 1;
+  height: 24px;
+  margin-left: 8px;
+}
+
+.progress::before,
+.progress-done {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 8px;
+  width: 100%;
+  height: 8px;
+  border-radius: 4px;
+}
+
+.progress::before {
+  background: #0b264b66;
+  box-shadow: 0 0 0 1.5px #ffffff59;
+}
+
+.progress-done {
+  background: linear-gradient(#ffe27a, #ffbf2b);
+  clip-path: inset(0 calc(100% - var(--done, 0%)) 0 0 round 4px);
+  transition: clip-path .35s cubic-bezier(.2, .8, .3, 1);
+}
+
+.progress-plane {
+  position: absolute;
+  left: -14px;
+  top: -2px;
+  width: 28px;
+  height: 28px;
+  color: #fff;
+  transition: transform .35s cubic-bezier(.2, .8, .3, 1);
+  will-change: transform;
+}
+
+.progress-plane svg {
+  width: 100%;
+  height: 100%;
+  stroke: #26315f;
+  stroke-width: 1.5;
+  paint-order: stroke;
+}
+
+/* How many ropes are left. */
+.hud-left {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 47px;
+  height: 24px;
+  padding: 0 8px 1px 5px;
+  border-radius: 12px;
+  background: #123453ed;
+  box-shadow: 0 0 0 1.5px #ffffff59;
+  font-size: 16px;
+  line-height: 1;
+}
+
+.hud-left svg {
+  width: 17px;
+  height: 17px;
+  color: #ffcf4a;
+}
+
+.hud-left.few {
+  color: #54290c;
+  background: #ffcf4a;
+}
+
+.hud-left.few svg { color: #b9470f; }
+
+/* On their dark plate the hearts stand out on every table, even on a red one. */
+.hearts {
+  flex-shrink: 0;
+  display: flex;
+  gap: 3px;
+  padding: 5px 9px 6px;
+  border-radius: 18px;
+  background: #123453ed;
+  box-shadow: 0 0 0 1.5px #ffffff59;
+}
+
+.heart {
+  position: relative;
+  width: clamp(20px, 6.2vw, 26px);
+  height: 25px;
+  overflow: visible;
+}
+
+.heart path { stroke-linejoin: round; }
+
+.heart .rim {
+  fill: var(--paper);
+  stroke: var(--paper);
+  stroke-width: 7;
+}
+
+.heart .fill { fill: #ff3f55; }
+
+.heart .shine {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.85);
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+
+.heart.gone .rim {
+  fill: none;
+  stroke: #ffffff4d;
+  stroke-width: 4;
+}
+
+.heart.gone .fill { fill: #0a2039; }
+.heart.gone .shine { display: none; }
+.hearts.last .heart:not(.gone) { animation: throb .8s ease-in-out infinite; }
+
+@keyframes throb { 50% { transform: scale(1.2); } }
+
+/* Seen from close by, the board reaches under the display. */
+#hud::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: calc(var(--top) + 104px);
+  background: linear-gradient(rgba(24, 14, 60, 0.72), rgba(24, 14, 60, 0.5) 55%, transparent);
+  opacity: 0;
+  transition: opacity .2s;
+}
+
+#hud.zoomed::before { opacity: 1; }
+
+/* ---------- Bottom: everything that helps ---------- */
+
+.tools {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--bottom) + 17px);
+  width: min(100% - 24px, 412px);
+  translate: -50% 0;
+  display: flex;
+  justify-content: center;
+  gap: clamp(9px, 2.9vw, 14px);
+}
+
+/* Five of them fit side by side on every phone. The picture is bigger than its button. */
+.tool {
+  --face: #34699f;
+  --deep: #24528a;
+  --edge: #183c68;
+  --light: #79aee4;
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 72px;
+  height: 64px;
+  padding: 44px 0 0;
+  border-radius: 19px;
+  background: linear-gradient(var(--face), var(--deep));
+  color: #fff;
+  font-size: 14px;
+  line-height: 1;
+  text-align: center;
+  text-shadow: 0 1px 0 #0b264b99;
+  white-space: nowrap;
+  box-shadow: inset 0 -5px var(--edge), inset 0 2px var(--light), 0 0 0 3px var(--paper), 0 6px 0 3px var(--shade);
+}
+
+.tool:active { scale: .94; }
+
+.tool-icon {
+  position: absolute;
+  left: 50%;
+  top: -8px;
+  width: 50px;
+  height: 50px;
+  margin-left: -28px;
+  overflow: visible;
+  filter: drop-shadow(0 3px 1px #0b264b59);
+}
+
+.tool-count {
+  position: absolute;
+  right: -8px;
+  top: -11px;
+  min-width: 25px;
+  height: 25px;
+  padding: 0 5px;
+  border-radius: 13px;
+  background: #ff4d5a;
+  color: #fff;
+  box-shadow: 0 0 0 3px var(--paper);
+  font-size: 16px;
+  font-style: normal;
+  line-height: 24px;
+  text-shadow: none;
+}
+
+/* Nothing left, and one more to get. */
+.tool-count.more { background: #23a94f; }
+
+.tool.empty {
+  --face: #969fbd;
+  --deep: #7c86a8;
+  --edge: #616a8c;
+  --light: #b9c0d8;
+}
+
+.tool.empty .tool-icon { opacity: .75; }
+
+/* It comes with a later level. */
+.tool.locked {
+  --face: #4d6786;
+  --deep: #3b5472;
+  --edge: #2c415c;
+  --light: #6f88a6;
+  color: #cfdbea;
+}
+
+.tool.locked .tool-icon {
+  top: 6px;
+  width: 30px;
+  height: 30px;
+  margin-left: -15px;
+  color: #cfdbea;
+}
+
+.tool.locked .tool-count { display: none; }
+
+/* Clean taps fill the jet from the bottom to the top. */
+@property --charge {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: 0%;
+}
+
+.tool.jet .tool-icon { margin-left: -25px; }
+
+.tool.jet {
+  background:
+    linear-gradient(to top, #ff8a2b var(--charge), #ffe09a 0, #ffe09a calc(var(--charge) + 2px), transparent 0),
+    linear-gradient(var(--face), var(--deep));
+  transition: --charge .3s ease-out;
+}
+
+.tool.jet.empty-tank { background: linear-gradient(var(--face), var(--deep)); }
+
+.tool.jet.ready {
+  --face: #ff9a3a;
+  --deep: #f5631f;
+  --edge: #d4431b;
+  --light: #ffd0a0;
+  background: linear-gradient(var(--face), var(--deep));
+  animation: ready 1s ease-in-out infinite;
+}
+
+.tool.jet.ready::before {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  z-index: -1;
+  border-radius: 22px;
+  box-shadow: 0 0 22px 10px #ffdf6fcc;
+}
+
+@keyframes ready { 50% { transform: scale(1.06); } }
+
+/* ---------- On and above the board ---------- */
+
+/* The ribbon of a hard level. It is wider than the screen, because it lies at an angle. */
+.alarm {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 4;
+}
+
+.alarm-band {
+  --band: #d02c5f;
+  --band-edge: #8f1745;
+  width: 116%;
+  height: 104px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  color: #fff;
+  background: repeating-linear-gradient(-55deg, #ffffff17 0 16px, transparent 16px 32px), var(--band);
+  border-block: 5px solid var(--paper);
+  box-shadow: 0 0 0 5px var(--band-edge), 0 16px 26px #180e3c66;
+  text-shadow: 0 3px 0 #00000038;
+  white-space: nowrap;
+}
+
+.alarm.boss .alarm-band {
+  --band: #6a35c4;
+  --band-edge: #3b1a80;
+}
+
+.alarm svg {
+  width: 52px;
+  height: 52px;
+  color: #ffcf4a;
+  filter: drop-shadow(0 3px 0 #00000038);
+}
+
+.alarm:not(.boss) svg {
+  padding: 5px;
+  border-radius: 50%;
+  background: var(--paper);
+}
+
+.alarm b {
+  font-size: clamp(34px, 11vw, 48px);
+  font-weight: 400;
+}
+
+.alarm span {
+  padding: 5px 10px 6px;
+  border-radius: 12px;
+  color: #54290c;
+  background: #ffcf4a;
+  font-size: 17px;
+  line-height: 1;
+  text-shadow: none;
+}
+
+.alarm span:empty { display: none; }
+
+/* Praise in the free space above the board. */
+.praise {
+  position: fixed;
+  top: calc(var(--top) + 74px);
+  left: 0;
+  width: 100%;
+  text-align: center;
+  z-index: 4;
+  font-size: clamp(30px, 10.5vw, 46px);
+  pointer-events: none;
+  opacity: 0;
+  will-change: transform;
+}
+
+/* The run without a mistake, counted right where the last rope went. */
+.count {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 100px;
+  margin: -50px 0 0 -50px;
+  text-align: center;
+  z-index: 3;
+  font-size: 24px;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.fly {
+  position: fixed;
+  left: -8px;
+  top: -8px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px var(--paper);
+  pointer-events: none;
+  opacity: 0;
+}
+
+#flash {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(farthest-side, transparent 68%, #ff203c59 88%, #ff203c99);
+}
+
+.pointer {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  transition: transform .35s ease-in-out;
+}
+
+.pointer-ring {
+  position: absolute;
+  left: -26px;
+  top: -26px;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  border: 5px solid var(--navy);
+  animation: ripple 1.2s ease-out infinite;
+}
+
+.pointer-hand {
+  position: absolute;
+  left: -17px;
+  top: -4px;
+  width: 62px;
+  height: 72px;
+  fill: #fff;
+  stroke: var(--navy);
+  stroke-width: 3.5;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 6px 5px rgba(24, 14, 60, 0.4));
+  transform-origin: 20% 8%;
+  animation: press 1.2s ease-in-out infinite;
+}
+
+@keyframes ripple {
+  0%, 25% { transform: scale(0.3); opacity: 0; }
+  35% { opacity: 1; }
+  100% { transform: scale(1.35); opacity: 0; }
+}
+
+@keyframes press {
+  0%, 60%, 100% { transform: translate(9px, 14px) rotate(-8deg); }
+  28% { transform: translate(0, 0) rotate(-14deg) scale(0.92); }
+}
+
+@media (max-height: 640px) {
+  .praise { font-size: 30px; }
+  .tools { bottom: calc(var(--bottom) + 13px); }
+}
+
+@media (max-width: 360px) {
+  .hud-top { gap: 8px; }
+  .tool { font-size: 12.5px; }
+  .tool-icon { top: -6px; width: 46px; height: 46px; margin-left: -26px; }
+  .tool.jet .tool-icon { margin-left: -23px; }
+}

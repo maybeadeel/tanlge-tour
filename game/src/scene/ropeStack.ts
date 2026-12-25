@@ -1,12 +1,21 @@
 import { PICTURE_HEIGHT, PICTURE_WIDTH } from '../core/picture';
 import type { Tangle } from '../core/tangle';
 
-/** Thickness of the ropes on a normal level, in picture units. */
-export const ROPE_RADIUS = 1.4;
-export const BALL_RADIUS = 2.55;
+const ROPE_RADIUS = 1.4;
+const BALL_RADIUS = 2.55;
+
+/** How thick ropes and their balls are, in picture units. Both numbers are half of the width. */
+export interface Girth {
+  rope: number;
+  ball: number;
+}
+
+/** 1 is the thinnest rope that is still easy to see. The balls may grow a little less than the ropes. */
+export const girthOf = (rope: number, ball = rope): Girth => ({ rope: ROPE_RADIUS * rope, ball: BALL_RADIUS * ball });
 
 const HUMP_FLAT = 1.4;
 const HUMP_REACH = 6.5;
+const SMOOTHING = 5;
 
 /** A rope in 3D: x, y, z for every point. The middle of the picture is 0, 0 and z is up. */
 export interface RopeShape {
@@ -21,9 +30,7 @@ export interface RopeShape {
  * Lays the ropes on the board from the bottom of the pile to the top.
  * Each rope rises just enough to pass over everything that is already there.
  */
-export function stackRopes({ ropes, order }: Pick<Tangle, 'ropes' | 'order'>, thickness = 1): RopeShape[] {
-  const radius = ROPE_RADIUS * thickness;
-  const ball = BALL_RADIUS * thickness;
+export function stackRopes({ ropes, order }: Pick<Tangle, 'ropes' | 'order'>, { rope: radius, ball }: Girth): RopeShape[] {
   const cellSize = radius * 2 + 0.01;
   const laid = new Map<string, number[]>();
   const shapes: RopeShape[] = [];
@@ -64,13 +71,16 @@ export function stackRopes({ ropes, order }: Pick<Tangle, 'ropes' | 'order'>, th
       const on = restingHeight(points[end * 3], points[end * 3 + 1], radius + ball * 0.5, radius + ball * 0.4);
       wanted[end] = Math.max(ball, wanted[end], on);
     }
+    const heights = new Float32Array(count);
     for (let i = 0; i < count; i++) {
       let height = radius;
       for (let j = i; j >= 0 && along[i] - along[j] < HUMP_REACH; j--) height = Math.max(height, blend(along[i] - along[j], wanted[j]));
       for (let j = i + 1; j < count && along[j] - along[i] < HUMP_REACH; j++) height = Math.max(height, blend(along[j] - along[i], wanted[j]));
-      points[i * 3 + 2] = height;
+      heights[i] = height;
     }
+    smooth(heights, wanted);
     for (let i = 0; i < count; i++) {
+      points[i * 3 + 2] = heights[i];
       const key = `${Math.floor(points[i * 3] / cellSize)},${Math.floor(points[i * 3 + 1] / cellSize)}`;
       const here = laid.get(key) ?? [];
       here.push(points[i * 3], points[i * 3 + 1], points[i * 3 + 2]);
@@ -83,5 +93,17 @@ export function stackRopes({ ropes, order }: Pick<Tangle, 'ropes' | 'order'>, th
   function blend(away: number, height: number): number {
     const t = Math.min(1, Math.max(0, (HUMP_REACH - away) / (HUMP_REACH - HUMP_FLAT)));
     return radius + (height - radius) * t * t * (3 - 2 * t);
+  }
+}
+
+/** Takes the kinks out of a rope without pushing it into what lies below. The light shows every kink. */
+function smooth(heights: Float32Array, wanted: Float32Array): void {
+  for (let round = 0; round < SMOOTHING; round++) {
+    let before = heights[0];
+    for (let i = 1; i < heights.length - 1; i++) {
+      const here = heights[i];
+      heights[i] = Math.max(wanted[i] - 0.12, (before + here * 2 + heights[i + 1]) / 4);
+      before = here;
+    }
   }
 }

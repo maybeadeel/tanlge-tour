@@ -1,4 +1,4 @@
-import { distance, type Point } from './geometry';
+import { boxOf, distance, gapBetween, gapTo, type Point } from './geometry';
 import { boardOf } from './level';
 import { solve } from './solver';
 import type { Tangle } from './tangle';
@@ -43,9 +43,11 @@ export function inspect(tangle: Tangle): TangleReport {
 /** Counts ropes that lean against each other although neither lies on the other. Slow, so only for tests and tools. */
 export function countLeaning({ ropes, contacts }: Tangle): number {
   let count = 0;
+  const boxes = ropes.map((rope) => boxOf(rope.points));
   ropes.forEach((a, i) => ropes.slice(i + 1).forEach((b) => {
+    if (gapBetween(boxes[a.id], boxes[b.id]) >= LEANING) return;
     const spots = contacts.filter(({ upper, lower }) => (upper === a.id && lower === b.id) || (upper === b.id && lower === a.id));
-    const isLeaning = a.points.some((p) => spots.every(({ at }) => distance(at, p) >= PART_OF_CROSSING) && b.points.some((q) => distance(p, q) < LEANING));
+    const isLeaning = a.points.some((p) => gapTo(p, boxes[b.id]) < LEANING && spots.every(({ at }) => distance(at, p) >= PART_OF_CROSSING) && b.points.some((q) => distance(p, q) < LEANING));
     if (isLeaning) count++;
   }));
   return count;

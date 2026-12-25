@@ -54,7 +54,7 @@ export class Particles {
     this.mesh = new Mesh(this.geometry, new ShaderMaterial({
       transparent: true, depthWrite: false, vertexShader: VERTEX, fragmentShader: FRAGMENT,
     }));
-    this.mesh.frustumCulled = false;
+    this.mesh.frustumCulled = this.mesh.visible = false;
     this.mesh.renderOrder = 20;
   }
 
@@ -91,6 +91,31 @@ export class Particles {
         kind: 'paper', x, y, z: z + 3, color: [0.86 - Math.random() * 0.2, 0.96, 1],
         vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed + 12, size: 0.9 + Math.random() * 1.2,
         spin: Math.random() * 6, turn: (Math.random() - 0.5) * 22, life: 0.45 + Math.random() * 0.3, weight: 0.8, drag: 2,
+      });
+    }
+  }
+
+  /** Glowing sparks shoot out and rain down. `reach` is how far they get. */
+  embers(x: number, y: number, z: number, reach: number, count: number, color: Rgb = [1, 0.78, 0.25]): void {
+    for (let i = 0; i < count; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = reach * (1.4 + Math.random() * 3.4);
+      this.add({
+        kind: 'ember', x, y, z, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, color: i % 3 ? color : [1, 1, 0.9],
+        size: 1.7 + Math.random(), grow: -1.4, life: 0.4 + Math.random() * 0.5, weight: 0.5, drag: 3,
+      });
+    }
+  }
+
+  /** What is left of a rope flies away from `fromX`, `fromY`. */
+  scraps(x: number, y: number, z: number, color: Rgb, fromX: number, fromY: number): void {
+    const away = Math.atan2(y - fromY, x - fromX);
+    for (let i = 0; i < 5; i++) {
+      const angle = away + (Math.random() - 0.5) * 1.5;
+      const speed = 55 + Math.random() * 95;
+      this.add({
+        kind: 'paper', x, y, z: z + 8, color, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed + 20, vz: 20 + Math.random() * 30,
+        size: 1.3 + Math.random() * 1.2, spin: Math.random() * 6, turn: (Math.random() - 0.5) * 20, life: 0.5 + Math.random() * 0.4, weight: 0.9, drag: 1.8,
       });
     }
   }
@@ -161,6 +186,7 @@ export class Particles {
       this.form.setXYZW(i, KINDS[p.kind], p.spin, p.kind === 'paper' || p.kind === 'petal' ? Math.cos(p.spin * 1.7 + i) : 1, left);
     });
     this.geometry.instanceCount = this.alive.length;
+    this.mesh.visible = this.alive.length > 0;
     this.place.needsUpdate = this.look.needsUpdate = this.form.needsUpdate = true;
     return true;
   }
@@ -168,6 +194,7 @@ export class Particles {
   clear(): void {
     this.alive = [];
     this.geometry.instanceCount = 0;
+    this.mesh.visible = false;
   }
 
   private add(particle: Partial<Particle> & Pick<Particle, 'kind' | 'x' | 'y' | 'z' | 'size' | 'life' | 'color'>): void {
@@ -193,7 +220,7 @@ const VERTEX = /* glsl */ `
     float c = cos(form.y);
     float s = sin(form.y);
     vec4 seen = modelViewMatrix * vec4(place.xyz, 1.0);
-    seen.xy += vec2(corner.x * c - corner.y * s, corner.x * s + corner.y * c);
+    seen.xy += vec2(corner.x * c - corner.y * s, corner.x * s + corner.y * c) * length(modelMatrix[0].xyz);
     gl_Position = projectionMatrix * seen;
   }
 `;

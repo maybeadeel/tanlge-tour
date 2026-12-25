@@ -1,6 +1,7 @@
 import { WORLD } from './world';
 import type { Picture } from '../core/picture';
 import { COUNTRIES, type Country } from './countries';
+import { planOf, type Mood } from './difficulty';
 import {
   balloon, bicycle, camel, cat, croissant, eiffelTower, fan, felucca, fuji, globe, koi, paperPlane, pyramids, suitcase, sushi,
 } from './pictures';
@@ -18,6 +19,10 @@ export interface Level {
   tutorial: boolean;
   /** Every tenth stamp is a challenge with a denser tangle and a separate bonus. */
   challenge?: boolean;
+  /** Place in the rhythm of the tour: hard levels are announced and pay more. */
+  mood?: Mood;
+  /** Cuts the picture into more ropes, see `tangle`. */
+  density?: number;
   /** Number of ropes in ice and number of locks with a key. */
   ice: number;
   locks: number;
@@ -48,6 +53,8 @@ export const LEVELS: readonly Level[] = [
   level('japan', fuji, 14, { ice: 4, locks: 1 }),
   level('japan', koi, 60, { ice: 4, locks: 2 }),
   ...WORLD,
-].map((entry, i) => ({ ...entry, number: i + 1, challenge: (i + 1) % 10 === 0 }));
+].map((entry, i) => {
+  return { ...entry, number: i + 1, challenge: (i + 1) % 10 === 0, mood: planOf(i + 1).mood };
+});
 
 export const levelsOf = (country: Country['id']): Level[] => LEVELS.filter((entry) => entry.country.id === country);

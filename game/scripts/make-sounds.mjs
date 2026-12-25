@@ -3,6 +3,7 @@
 import { Buffer } from 'node:buffer';
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { LETTER_NOTES, OPENING } from '../src/audio/openingScore.ts';
 
 const RATE = 24000;
 const folder = fileURLToPath(new URL('../src/audio/files/', import.meta.url));
@@ -16,6 +17,8 @@ const random = () => {
 const noise = () => random() * 2 - 1;
 const silence = (seconds) => new Float32Array(Math.ceil(seconds * RATE));
 const pitch = (midi) => 440 * 2 ** ((midi - 69) / 12);
+/** Sounds with a tune are written in C. The music of the game is in D, two half tones higher. */
+const tune = (midi) => pitch(midi + 2);
 
 /** Fills a new sound with a function of the time in seconds. */
 function make(seconds, wave) {
@@ -166,32 +169,82 @@ save('crack', room(mix(0.4,
 ), 0.2, 0.2), 0.7);
 save('unlock', room(mix(0.5,
   [sweep(900, 700, 0.05, { decay: 6 }), 0, 0.8], [wind(3000, 2000, 0.03, (t) => 1 - t), 0, 0.6],
-  [bell(pitch(79), 0.4, BOX), 0.09, 0.6], [bell(pitch(84), 0.4, BOX), 0.17, 0.7],
+  [bell(tune(79), 0.4, BOX), 0.09, 0.6], [bell(tune(84), 0.4, BOX), 0.17, 0.7],
 ), 0.2, 0.25), 0.75);
 save('whoosh', wind(500, 2600, 0.42, (t) => Math.sin(t * Math.PI) ** 2, 0.5), 0.5);
 // Colour floods the stamp: a rising run of glassy notes over a breath of wind.
 save('flood', room(mix(1.3,
   [wind(600, 5200, 1.2, (t) => Math.sin(t * Math.PI) ** 1.5, 0.5), 0, 0.4],
-  ...[72, 74, 76, 79, 81, 84, 86, 88, 91, 93, 96].map((midi, i) => [bell(pitch(midi), 0.6, BOX), i * 0.075, 0.26 + i * 0.02]),
+  ...[72, 74, 76, 79, 81, 84, 86, 88, 91, 93, 96].map((midi, i) => [bell(tune(midi), 0.6, BOX), i * 0.075, 0.26 + i * 0.02]),
 ), 0.28), 0.7);
 // The picture pops up: a warm chord with a little lift before it.
 save('popup', room(mix(1.7,
   [sweep(260, 780, 0.16, { slide: 0.14, decay: 2 }), 0, 0.35],
   ...[48, 60, 64, 67, 72, 76, 79, 84].map((midi, i) => [
-    mix(1.4, [pluck(pitch(midi), 1.4, { bright: 0.5, ring: 0.9972 })], [bell(pitch(midi), 1.2, BOX), 0, 0.5]), 0.12 + i * 0.022, 0.42]),
+    mix(1.4, [pluck(tune(midi), 1.4, { bright: 0.5, ring: 0.9972 })], [bell(tune(midi), 1.2, BOX), 0, 0.5]), 0.12 + i * 0.022, 0.42]),
 ), 0.3), 0.8);
 save('slam', room(mix(0.45,
   [sweep(150, 52, 0.3, { slide: 0.1, decay: 6 }), 0, 1.3], [wind(900, 300, 0.09, (t) => (1 - t) ** 2), 0, 1.4],
   [sweep(700, 300, 0.04, { decay: 6 }), 0, 0.5],
 ), 0.12, 0.15), 0.95);
-save('star', room(mix(0.8, [bell(pitch(79), 0.8, BOX)], [bell(pitch(86), 0.7, BOX), 0.05, 0.55], [bell(pitch(91), 0.6, GLASS), 0.09, 0.2]), 0.25), 0.7);
+save('star', room(mix(0.8, [bell(tune(79), 0.8, BOX)], [bell(tune(86), 0.7, BOX), 0.05, 0.55], [bell(tune(91), 0.6, GLASS), 0.09, 0.2]), 0.25), 0.7);
 save('gift', room(mix(1.4,
-  ...[67, 72, 76, 79, 84, 88, 91, 96].map((midi, i) => [bell(pitch(midi), 0.9, BOX), i * 0.07, 0.4]),
+  ...[67, 72, 76, 79, 84, 88, 91, 96].map((midi, i) => [bell(tune(midi), 0.9, BOX), i * 0.07, 0.4]),
   [wind(2500, 7000, 0.8, (t) => Math.sin(t * Math.PI)), 0.1, 0.18],
 ), 0.3), 0.75);
 save('lose', room(mix(1.1,
-  ...[67, 64, 60].map((midi, i) => [mix(0.8, [pluck(pitch(midi), 0.8, { bright: 0.35, ring: 0.995, body: 0.4 })], [sweep(pitch(midi), pitch(midi - 0.4), 0.5), 0, 0.3]), i * 0.17, 0.7]),
+  ...[67, 64, 60].map((midi, i) => [mix(0.8, [pluck(tune(midi), 0.8, { bright: 0.35, ring: 0.995, body: 0.4 })], [sweep(tune(midi), tune(midi - 0.4), 0.5), 0, 0.3]), i * 0.17, 0.7]),
 ), 0.2), 0.7);
 save('cheer', room(mix(0.9, ...Array.from({ length: 16 }, (_, i) => [
   mix(0.08, [wind(1800 + random() * 2500, 1500, 0.05, (t) => (1 - t) ** 3)], [sweep(500 + random() * 500, 300, 0.05, { decay: 7 }), 0, 0.5]), 0.02 + i * 0.04 + random() * 0.03, 0.7 - i * 0.03,
 ])), 0.25), 0.6);
+
+// The helpers that clear many ropes in one go. First the bomb: it whistles down, burns and goes off.
+save('fall', mix(0.5, [sweep(1900, 560, 0.48, { decay: 1.1, attack: 0.05 })], [wind(1800, 900, 0.45, (t) => Math.sin(t * Math.PI)), 0, 0.4]), 0.55);
+save('fuse', mix(0.6,
+  [wind(3900, 3300, 0.58, (t) => (0.6 + 0.4 * Math.sin(t * 95) * Math.sin(t * 41)) * (0.45 + 0.55 * t), 1), 0, 1],
+  ...Array.from({ length: 9 }, () => [wind(3000, 2000, 0.012, (t) => 1 - t), random() * 0.52, 0.9]),
+), 0.5);
+save('boom', room(mix(1.35,
+  [sweep(190, 36, 1.1, { slide: 0.32, decay: 4.4, attack: 0.002 }), 0, 1.4],
+  [wind(1500, 170, 0.6, (t) => (1 - t) ** 2.2, 0.9), 0, 1.8],
+  [wind(3800, 1000, 0.16, (t) => (1 - t) ** 2, 1), 0, 1.1],
+  // Bits rain down.
+  ...Array.from({ length: 14 }, (_, i) => [wind(900 + random() * 2600, 700, 0.05, (t) => (1 - t) ** 3), 0.24 + random() * 0.75, 0.55 - i * 0.03]),
+), 0.3, 0.4), 0.98);
+// A storm rolls in, and lightning strikes again and again.
+save('thunder', room(mix(1.7,
+  [wind(2600, 500, 0.2, (t) => (1 - t) ** 2, 0.9), 0.04, 0.9],
+  [wind(300, 110, 1.6, (t) => (1 - t) ** 1.2 * (0.62 + 0.38 * Math.sin(t * 27) * Math.sin(t * 11)) * Math.min(1, t * 14), 0.8), 0, 1.6],
+), 0.25, 0.3), 0.8);
+save('zap', mix(0.3,
+  [make(0.24, (t) => (((t * 132) % 1) * 2 - 1) * (Math.sin(t * 2 * Math.PI * 47) > 0 ? 1 : 0.35) * Math.exp(-t * 12)), 0, 0.55],
+  [sweep(3300, 230, 0.16, { slide: 0.1, decay: 4 }), 0, 0.5],
+  [wind(3900, 2400, 0.13, (t) => (1 - t) ** 1.5), 0, 1.2],
+), 0.75);
+// The magnet hums louder and higher while it pulls. Every ball that sticks to it clacks.
+let turns = 0;
+save('hum', make(1.15, (t) => {
+  turns += (98 + 125 * (t / 1.15) ** 2) / RATE;
+  const wave = [1, 2, 3, 5].reduce((sum, part, i) => sum + Math.sin(turns * part * 2 * Math.PI) / (1 + i * 0.8), 0);
+  return wave * (0.72 + 0.28 * Math.sin(t * 2 * Math.PI * 13)) * Math.sin(Math.min(1, t / 1.15) * Math.PI) ** 0.6;
+}), 0.6);
+save('clack', mix(0.13, [bell(2350, 0.12, [[1, 1, 34], [1.51, 0.6, 42], [2.32, 0.35, 55]])], [wind(3800, 2400, 0.012, (t) => 1 - t), 0, 0.9]), 0.7);
+
+// The opening. It starts together with the music and plays along with it: one note for every letter,
+// and when the name is complete a wide chord that belongs to the second bar of the song.
+const strike = (midi, seconds, bright = 0.5) =>
+  mix(seconds, [pluck(pitch(midi), seconds, { bright, ring: 0.997 })], [bell(pitch(midi), seconds, BOX), 0, 0.6])
+    .map((value, i, all) => value * Math.min(1, (all.length - i) / (0.4 * RATE)));
+const [landing, shine] = [OPENING.landing - OPENING.music, OPENING.shine - OPENING.music];
+save('opening', room(mix(4.1,
+  ...LETTER_NOTES.flatMap(([at, midi], i) => [
+    [strike(midi, 1), at - OPENING.music, 0.36 + i * 0.014],
+    [sweep(420, 1300, 0.08, { slide: 0.05, decay: 5 }), at - OPENING.music, 0.13],
+  ]),
+  [sweep(190, 80, 0.16, { slide: 0.08, decay: 5 }), landing, 0.5],
+  ...[57, 61, 64, 69, 73, 76].map((midi, i) => [strike(midi, 1.2, 0.45), landing + i * 0.012, 0.3]),
+  ...[45, 57, 64, 69, 73, 76, 81, 85].map((midi, i) => [strike(midi, 1.4, 0.45), shine + i * 0.014, 0.38]),
+  ...[88, 93, 97, 100, 105].map((midi, i) => [bell(pitch(midi), 1, BOX), shine + 0.12 + i * 0.07, 0.15 - i * 0.017]),
+  [wind(2400, 6800, 1, (t) => Math.sin(t * Math.PI) ** 2, 0.7), shine - 0.1, 0.11],
+), 0.3, 0.3), 0.85);

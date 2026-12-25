@@ -33,7 +33,8 @@ export function chooseSpecials(tangle: Tangle, wish: { ice: number; locks: numbe
   const random = createRandom(seed * 7 + 3);
   const { ropes, order } = tangle;
   const height = new Map(order.map((id, i) => [id, i]));
-  const long = (id: number, room: number) => lengthOf({ points: ropes[id].points, closed: false }) >= room;
+  const lengths = ropes.map(({ points }) => lengthOf({ points, closed: false }));
+  const long = (id: number, room: number) => lengths[id] >= room;
 
   const boxes = ropes.map(({ points }) => boxOf(points));
   const spots = new Map((wish.locks > 0 ? order : []).map((id) => [id, quietestPoint(tangle, id, boxes)]));

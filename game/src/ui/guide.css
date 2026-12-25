@@ -20,7 +20,7 @@
   box-shadow: 0 3px 0 #14295345, inset 0 2px #ffffff21;
   z-index: 2;
 }
-.route-pin, .crossing-ring {
+.route-pin {
   position: absolute;
   left: 0;
   top: 0;
@@ -41,4 +41,60 @@
 .route-pin.express, .route-pin.sun { background: linear-gradient(135deg, #ffca32, #df540a) }
 .route-pin.compass, .route-pin.flag { background: linear-gradient(135deg, #00cfa6, #087a71) }
 .route-pin.held { background: #3e4665; color: #ffdd8c }
-.crossing-ring { border: 3px solid #ffdd50; box-shadow: 0 0 0 2px #592915, inset 0 0 0 1px #fff; background: transparent }
+
+/* Rings on the places where something holds a rope down. */
+.crossing-ring,
+.route-sign {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 1;
+}
+.crossing-ring i {
+  position: absolute;
+  inset: calc(var(--ring) / -2);
+  border-radius: 50%;
+  border: 4px solid #ff3f55;
+  box-shadow: 0 0 0 2.5px var(--paper), inset 0 0 0 2.5px var(--paper), 0 3px 7px 2px #180e3c59;
+}
+
+/* A golden sign with its tip at the rope that can go first. */
+.route-sign {
+  z-index: 2;
+  animation: beckon .8s ease-in-out infinite;
+}
+/* Its tip. The label appears later, so the tip waits for it, too. */
+.route-sign::before {
+  content: '';
+  position: absolute;
+  left: -9px;
+  top: -29px;
+  width: 18px;
+  height: 18px;
+  rotate: 45deg;
+  border-radius: 3px;
+  background: #ffcb46;
+  box-shadow: 0 0 0 3px var(--paper);
+}
+.route-sign span {
+  position: absolute;
+  left: var(--shift, 0px);
+  bottom: 18px;
+  translate: -50% 0;
+  transform-origin: 50% 130%;
+  padding: 7px 13px 9px;
+  border-radius: 14px;
+  background: #ffcb46;
+  color: #542d17;
+  box-shadow: inset 0 -4px #e79313, inset 0 2px #ffe7a4, 0 0 0 3px var(--paper), 0 5px 0 3px var(--shade);
+  font-size: 18px;
+  line-height: 1;
+  white-space: nowrap;
+}
+.route-sign.below::before { top: 11px; }
+.route-sign.below span {
+  bottom: auto;
+  top: 18px;
+  transform-origin: 50% -30%;
+}
+@keyframes beckon { 50% { margin-top: -7px; } }

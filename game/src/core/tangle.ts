@@ -1,4 +1,4 @@
-import { boxOf, distance, gapBetween, gapTo, resample, type Box, type Point } from './geometry';
+import { boxOf, distance, gapBetween, gapTo, lengthOf, resample, type Box, type Point } from './geometry';
 import type { Picture, PictureLine, RopeColor } from './picture';
 import { createRandom, type Random } from './random';
 
@@ -9,6 +9,11 @@ const SNAP = 2.4;
 const JOINT_REACH = 3.2;
 const CLEAR_OF_CUTS = 7;
 const RING_GAP = 6;
+/** In dense levels a cut keeps this distance from crossings, and this distance from other cuts. */
+const CUT_TO_CROSSING = 5.4;
+const CUT_TO_CUT = 11;
+/** No cut may leave ropes shorter than about this, however dense the level is. */
+const ROOM_FOR_ROPE = 15;
 /** Ropes closer than this get different colours where possible. */
 const NEIGHBOUR = 9;
 
@@ -44,12 +49,13 @@ interface Touch {
 /**
  * Turns the lines of a picture into tangled ropes. The same picture and seed always give the
  * same ropes. All ropes lie in one pile from bottom to top, so the result can always be solved.
+ * `density` cuts the lines into more or fewer ropes than the picture asks for.
  */
-export function tangle(picture: Picture, seed: number): Tangle {
+export function tangle(picture: Picture, seed: number, density = 1): Tangle {
   const random = createRandom(seed);
-  const strokes = snapEnds(picture.lines);
+  const strokes = snapEnds(density === 1 ? picture.lines : picture.lines.map((line) => ({ ...line, parts: partsFor(line, density) })));
   const pieces = strokes.flatMap((stroke, i) =>
-    cut(stroke, busyPlaces(strokes, i), random).map((points) => ({ points, colors: stroke.colors })),
+    (density === 1 ? cut : cutClear)(stroke, busyPlaces(strokes, i), random).map((points) => ({ points, colors: stroke.colors })),
   );
   const touches = findTouches(pieces.map((piece) => piece.points));
   const order = pile(pieces.length, touches, random);
@@ -58,7 +64,29 @@ export function tangle(picture: Picture, seed: number): Tangle {
     height.get(a)! > height.get(b)! ? { upper: a, lower: b, at, kind } : { upper: b, lower: a, at, kind },
   );
   const colors = chooseColors(pieces, touches, random);
-  return { ropes: pieces.map(({ points }, id) => ({ id, color: colors[id], points })), contacts, order };
+  const ropes = pieces.map(({ points }, id) => ({ id, color: colors[id], points }));
+  tuckIn(ropes, contacts);
+  return { ropes, contacts, order };
+}
+
+/** The end of a rope must not stick out on the far side of the end that lies on top of it. */
+function tuckIn(ropes: readonly Rope[], contacts: readonly Contact[]): void {
+  for (const { upper, lower, at, kind } of contacts) {
+    if (kind !== 'joint') continue;
+    const { points } = ropes[lower];
+    const { i } = nearestTo(points, at);
+    const tips = [ropes[upper].points[0], ropes[upper].points[ropes[upper].points.length - 1]];
+    if (tips.every((tip) => distance(tip, at) > 0.01)) continue;
+    if (i * ROPE_STEP < JOINT_REACH) points.splice(0, i);
+    else if ((points.length - 1 - i) * ROPE_STEP < JOINT_REACH) points.splice(i + 1);
+  }
+}
+
+/** Single ropes stay whole: they are details like steam or whiskers. */
+function partsFor({ path, parts }: PictureLine, density: number): number {
+  if (parts < 2) return parts;
+  const most = Math.max(parts, Math.floor(lengthOf(path) / ROOM_FOR_ROPE));
+  return Math.min(most, Math.max(density < 1 ? 1 : parts, Math.round(parts * density)));
 }
 
 /** Moves the ends of open lines exactly onto the line or end they almost touch. */
@@ -160,6 +188,40 @@ function cut(stroke: PictureLine, busy: readonly number[], random: Random): Poin
     const piece: Point[] = [];
     for (let i = start; i <= end; i++) piece.push(points[i % count]);
     return piece;
+  });
+}
+
+/**
+ * Like `cut`, for lines with more ropes than the artist had in mind. It only cuts where nothing
+ * crosses and leaves a cut out if there is no such place, so every rope stays long and readable.
+ */
+function cutClear(stroke: PictureLine, busy: readonly number[], random: Random): Point[][] {
+  const { points, closed } = stroke.path;
+  const count = points.length;
+  if (stroke.parts < 2) return cut(stroke, busy, random);
+  const apart = (a: number, b: number) => {
+    const d = Math.abs(a - b);
+    return (closed ? Math.min(d, count - d) : d) * ROPE_STEP;
+  };
+  const clear = points.map((_, i) => i).filter((i) =>
+    busy.every((place) => apart(place, i) >= CUT_TO_CROSSING) && (closed || Math.min(i, count - 1 - i) * ROPE_STEP >= CUT_TO_CUT));
+  const size = count / stroke.parts;
+  const shift = closed ? random() * size : 0;
+  const cuts: number[] = [];
+  for (let k = closed ? 0 : 1; k < stroke.parts; k++) {
+    const wish = (k + (random() - 0.5) * 0.3) * size + shift;
+    const room = clear.filter((i) => cuts.every((other) => apart(other, i) >= CUT_TO_CUT));
+    if (room.length > 0) cuts.push(room.reduce((best, i) => (apart(i, wish % count) < apart(best, wish % count) ? i : best)));
+  }
+  if (closed && cuts.length < 2) return cut({ ...stroke, parts: 1 }, busy, random);
+  cuts.sort((a, b) => a - b);
+  if (!closed) {
+    const edges = [0, ...cuts, count - 1];
+    return edges.slice(1).map((end, i) => points.slice(edges[i], end + 1));
+  }
+  return cuts.map((start, k) => {
+    const end = k + 1 < cuts.length ? cuts[k + 1] : cuts[0] + count;
+    return Array.from({ length: end - start + 1 }, (_, i) => points[(start + i) % count]);
   });
 }
 

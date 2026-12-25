@@ -13,15 +13,24 @@ export interface InputTarget {
   readonly zooms: boolean;
 }
 
+interface Finger {
+  x: number;
+  y: number;
+  /** Where it came down. */
+  fromX: number;
+  fromY: number;
+}
+
 const SLIP = 12;
 
 /** Turns touches on the board into taps, drags and pinches. */
 export class Input {
   private readonly stage: Stage;
   private readonly target: InputTarget;
-  private readonly fingers = new Map<number, { x: number; y: number }>();
+  private readonly fingers = new Map<number, Finger>();
   private start = { x: 0, y: 0 };
-  private mode: 'idle' | 'tap' | 'drag' | 'pinch' = 'idle';
+  /** `thumbs`: two fingers are down and none has moved. They tap in turn, or a pinch is about to begin. */
+  private mode: 'idle' | 'tap' | 'thumbs' | 'drag' | 'pinch' = 'idle';
 
   constructor(canvas: HTMLCanvasElement, stage: Stage, target: InputTarget) {
     this.stage = stage;
@@ -37,21 +46,26 @@ export class Input {
   }
 
   private down({ pointerId, clientX: x, clientY: y }: PointerEvent): void {
-    this.fingers.set(pointerId, { x, y });
-    if (this.fingers.size === 1) {
-      this.mode = 'tap';
-      this.start = { x, y };
-      this.target.hold(x, y);
-    } else if (this.fingers.size === 2 && this.target.zooms) {
-      this.mode = 'pinch';
-      this.target.cancel();
-    }
+    this.fingers.set(pointerId, { x, y, fromX: x, fromY: y });
+    if (this.fingers.size === 1) this.press(x, y);
+    else if (this.fingers.size === 2 && this.mode === 'tap' && this.target.zooms) this.mode = 'thumbs';
+    else if (this.fingers.size === 2 && this.target.zooms) this.mode = 'pinch';
+  }
+
+  private press(x: number, y: number): void {
+    this.mode = 'tap';
+    this.start = { x, y };
+    this.target.hold(x, y);
   }
 
   private move({ pointerId, clientX: x, clientY: y }: PointerEvent): void {
     const finger = this.fingers.get(pointerId);
     if (!finger) return;
     const before = { ...finger };
+    if (this.mode === 'thumbs' && Math.hypot(x - finger.fromX, y - finger.fromY) > SLIP) {
+      this.mode = 'pinch';
+      this.target.cancel();
+    }
     if (this.mode === 'pinch') {
       const other = [...this.fingers].find(([id]) => id !== pointerId)?.[1];
       if (!other) return;
@@ -75,13 +89,18 @@ export class Input {
 
   private up({ pointerId, clientX: x, clientY: y }: PointerEvent, ended: boolean): void {
     if (!this.fingers.delete(pointerId)) return;
-    if (this.mode === 'tap') {
+    if (this.mode === 'tap' || this.mode === 'thumbs') {
       if (ended) this.target.tap(x, y);
       else this.target.cancel();
     }
     if (this.mode === 'drag' && this.target.looks) this.target.lookEnd();
-    if (this.fingers.size === 0) this.mode = 'idle';
-    else if (this.mode === 'pinch' && this.fingers.size === 1) this.mode = 'drag';
+    if (this.fingers.size === 0) {
+      this.mode = 'idle';
+    } else if (this.fingers.size === 1) {
+      const [other] = this.fingers.values();
+      if (this.mode === 'thumbs') this.press(other.x, other.y);
+      else if (this.mode === 'pinch') this.mode = 'drag';
+    }
   }
 
   private dragBoard(fromX: number, fromY: number, toX: number, toY: number): void {

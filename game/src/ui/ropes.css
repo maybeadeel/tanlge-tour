@@ -1,0 +1,100 @@
+/* All ropes on one page. What is equipped, and how to win a rope, stays in sight above the bar. */
+#ropes {
+  --teal: #057c78;
+  background:
+    radial-gradient(circle at 12px 12px, #6b43ad14 2.2px, transparent 2.6px) 0 0 / 20px 20px,
+    #f7f1ff;
+}
+
+#ropes .page-top {
+  background: #6243ad;
+  box-shadow: 0 4px 0 #0c1a3926, inset 0 -2px #4a2f8d;
+  color: #fff;
+}
+
+.skins {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-content: start;
+  gap: 10px;
+  width: min(100%, 520px);
+  margin: 0 auto;
+  padding: 16px 14px 14px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  scrollbar-width: thin;
+  pointer-events: auto;
+}
+
+.rope-choice {
+  --tone: #375976;
+  --wash: #e7ecee;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  padding: 10px 2px 13px;
+  border-radius: 18px;
+  background: var(--wash);
+  box-shadow: inset 0 -4px #1036531f, 0 2px 0 #1036530f;
+  color: var(--navy);
+}
+
+.rope-choice[data-rarity='Rare'] { --wash: #daefff; --tone: #155da2; }
+.rope-choice[data-rarity='Epic'] { --wash: #ecdeff; --tone: #7b3ea7; }
+.rope-choice[data-rarity='Legendary'] { --wash: #ffe8af; --tone: #845011; }
+.rope-choice[aria-pressed='true'] { background: #dcf8e8; box-shadow: inset 0 0 0 4px var(--teal); }
+.rope-choice.preview { box-shadow: inset 0 0 0 3px var(--tone); }
+.rope-choice:active { transform: scale(.96); }
+.rope-choice canvas { display: block; width: 100%; max-width: 112px; height: auto; }
+.rope-choice.locked canvas { opacity: .6; }
+
+.rope-choice small {
+  align-self: flex-start;
+  margin-left: 11px;
+  color: var(--tone);
+  font-size: clamp(11px, 3vw, 13px);
+}
+
+.rope-choice span {
+  font-size: clamp(13px, 3.8vw, 16px);
+  line-height: 1.05;
+}
+
+.rope-choice i {
+  position: absolute;
+  right: 7px;
+  top: 7px;
+  display: grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  color: var(--tone);
+}
+
+.rope-choice i svg { width: 16px; height: 16px; }
+.rope-choice[aria-pressed='true'] i { background: var(--teal); color: #fff; }
+.rope-choice[aria-pressed='false'] i { display: none; }
+
+#ropes .note {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  min-height: 50px;
+  margin-bottom: calc(var(--bottom) + var(--nav));
+  padding: 4px 18px 16px;
+  background: #fff;
+  box-shadow: 0 -3px 0 #1036530f;
+  color: #42627a;
+  font-size: 17px;
+  text-align: center;
+}
+
+@media (max-width: 340px) {
+  .skins { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

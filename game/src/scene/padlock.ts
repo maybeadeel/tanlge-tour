@@ -7,7 +7,7 @@ import { Cutouts } from './cutouts';
 /** Lock and key of a pair have the same metal. */
 const METALS = [
   { face: '#ffc531', dark: '#c77700', hole: '#6b3400' },
-  { face: '#e8eefc', dark: '#8fa0cc', hole: '#33406f' },
+  { face: '#5b8dff', dark: '#2a4fc4', hole: '#13235e' },
 ];
 const PAPER = '#fffdf7';
 /** The shapes are drawn around the middle of a picture sheet, which is the origin of the scene. */
@@ -26,6 +26,10 @@ export class LockAndKey {
   readonly key = new Group();
   private readonly shackle: Cutouts;
   private readonly parts: Cutouts[];
+  /** The lock was torn off together with its rope, so its key has nothing left to open. */
+  isSmashed = false;
+  /** The way in which lock and key leave. */
+  private leaving: gsap.core.Timeline | null = null;
 
   constructor(pair: number) {
     const { face, dark, hole } = METALS[pair % METALS.length];
@@ -49,9 +53,10 @@ export class LockAndKey {
   }
 
   place(lockAt: Vector3, keyAt: Vector3): void {
-    gsap.killTweensOf([this.lock.position, this.lock.scale, this.lock.rotation, this.key.position, this.key.scale, this.key.rotation, this.shackle.group.position]);
+    this.rest();
     this.lock.position.set(lockAt.x, lockAt.y + 3, lockAt.z + 1.5);
     this.key.position.set(keyAt.x, keyAt.y, keyAt.z + 1.5);
+    this.isSmashed = false;
     this.shackle.group.position.y = 0;
     this.lock.rotation.z = 0;
     this.key.rotation.z = 0.45;
@@ -61,6 +66,12 @@ export class LockAndKey {
     }
   }
 
+  private rest(): void {
+    this.leaving?.kill();
+    this.leaving = null;
+    gsap.killTweensOf([this.lock.position, this.lock.scale, this.lock.rotation, this.key.position, this.key.scale, this.key.rotation, this.shackle.group.position]);
+  }
+
   dispose(): void {
     for (const part of this.parts) part.dispose();
     this.lock.removeFromParent();
@@ -68,18 +79,13 @@ export class LockAndKey {
   }
 
   /** The key flies to the lock, the bow springs open and both are gone. */
-  open(calm: boolean, onFrame: () => void, onOpen: () => void): void {
+  open(onFrame: () => void, onOpen: () => void): void {
     const done = () => {
       this.lock.visible = this.key.visible = false;
       onFrame();
     };
-    if (calm) {
-      done();
-      onOpen();
-      return;
-    }
     const { x, y, z } = this.lock.position;
-    gsap.timeline({ onUpdate: onFrame, onComplete: done })
+    this.leaving = gsap.timeline({ onUpdate: onFrame, onComplete: done })
       .to(this.key.position, { x, y: y - 3, duration: 0.42, ease: 'power2.inOut' }, 0)
       .to(this.key.position, { keyframes: { z: [this.key.position.z, z + 26, z + 5] }, duration: 0.42, ease: 'sine.inOut' }, 0)
       .to(this.key.scale, { keyframes: { x: [1, 1.5, 1], y: [1, 1.5, 1] }, duration: 0.42 }, 0)
@@ -89,6 +95,24 @@ export class LockAndKey {
       .to(this.shackle.group.position, { y: 4.5, duration: 0.18, ease: 'back.out(4)' }, 0.46)
       .to(this.lock.scale, { keyframes: { x: [1, 1.35, 0.01], y: [1, 1.35, 0.01] }, duration: 0.42, ease: 'power1.in' }, 0.54)
       .to(this.lock.rotation, { z: -0.5, duration: 0.42 }, 0.54);
+  }
+
+  /** Both burst. Nobody needs the key any more. */
+  smash(onFrame: () => void): void {
+    this.rest();
+    this.isSmashed = true;
+    const signs = [this.lock, this.key].filter((sign) => sign.visible);
+    const done = () => {
+      this.lock.visible = this.key.visible = false;
+      onFrame();
+    };
+    if (signs.length === 0) {
+      done();
+      return;
+    }
+    this.leaving = gsap.timeline({ onUpdate: onFrame, onComplete: done })
+      .to(signs.map((sign) => sign.scale), { keyframes: { x: [1, 1.45, 0.01], y: [1, 1.45, 0.01] }, duration: 0.3, ease: 'power1.in' }, 0)
+      .to(signs.map((sign) => sign.rotation), { z: '+=1.2', duration: 0.3 }, 0);
   }
 
   /** Shows what is missing when the player taps a locked rope. */

@@ -6,6 +6,8 @@ import { rgb } from './shading';
 export const BORDER = { side: 7, top: 7, bottom: 13 };
 export const STAMP_WIDTH = PICTURE_WIDTH + BORDER.side * 2;
 export const STAMP_HEIGHT = PICTURE_HEIGHT + BORDER.top + BORDER.bottom;
+/** The middle of the stamp lies a little below the middle of the picture. */
+export const STAMP_MIDDLE_Y = (BORDER.top - BORDER.bottom) / 2;
 
 export const FONT = '"Lilita One", system-ui, sans-serif';
 

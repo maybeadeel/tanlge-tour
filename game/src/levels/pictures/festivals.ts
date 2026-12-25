@@ -79,7 +79,7 @@ function windowPane(s: Studio) {
 function lanterns(s: Studio) {
   s.skyScene();
   for (const [i, x] of [21, 50, 79].entries()) {
-    const y = (i === 1 ? 53 : 72) + s.variant % 5;
+    const y = (i === 1 ? 53 : 72) + Math.max(1, s.variant % 5);
     const body = ellipse(x, y, 13, 27);
     const cord = path([x, 8], [x, y + 43]);
     s.paper(3, cream, ribbon(cord, 1.8));
@@ -91,8 +91,8 @@ function lanterns(s: Studio) {
     s.trace(4, body);
     s.trace(1, path([x - 13, y - 9], [x + 13, y - 9]), path([x - 13, y + 9], [x + 13, y + 9]));
   }
-  s.trace(4, wave(6, 94, 19, 2, 63), wave(6, 94, 53, 2, 63));
-  s.trace(3, wave(6, 94, 85, 2, 40));
+  s.trace(4, wave(6, 94, 19, 2, 63), wave(6, 94, 41, 2, 63));
+  s.trace(3, wave(6, 94, 125, 2, 40));
 }
 
 export const FESTIVALS = { carpet, wheel, windowPane, lanterns };

@@ -28,12 +28,22 @@ const textOf = (path) => {
   return String(file.type === 'chunk' ? file.code : file.source);
 };
 
-const html = String(page.source)
+// A single letter like "é" makes the phone keep the whole page with two bytes for every letter, which doubles
+// its size. So everything outside of plain ASCII is written as a code, in the way of each language.
+const codeOf = (char, base) => char.codePointAt(0).toString(base);
+const plainHtml = (text) => text.replace(/[^\0-\x7f]/gu, (char) => `&#${codeOf(char, 10)};`);
+const plainCss = (text) => text.replace(/[^\0-\x7f]/gu, (char) => `\\${codeOf(char, 16)} `);
+const plainScript = (text) => {
+  if (/\\[^\0-\x7f]/.test(text)) throw new Error('A backslash in front of a special letter would change its meaning');
+  return text.replace(/[^\0-\x7f]/g, (char) => `\\u${codeOf(char, 16).padStart(4, '0')}`);
+};
+
+const html = plainHtml(String(page.source))
   .replace(/\s*<link rel="icon"[^>]*>/, '')
-  .replace(/<link rel="stylesheet"[^>]*href="([^"]+)"[^>]*>/g, (_, path) => `<style>${textOf(path)}</style>`)
+  .replace(/<link rel="stylesheet"[^>]*href="([^"]+)"[^>]*>/g, (_, path) => `<style>${plainCss(textOf(path))}</style>`)
   .replace(
     /<script type="module"[^>]*src="([^"]+)"[^>]*><\/script>/g,
-    (_, path) => `<script type="module">${textOf(path).replaceAll('</script', '<\\/script')}</script>`,
+    (_, path) => `<script type="module">${plainScript(textOf(path)).replaceAll('</script', '<\\/script')}</script>`,
   );
 
 const leftover = html.match(/(?:src|href)="\.\/[^"]*"/);

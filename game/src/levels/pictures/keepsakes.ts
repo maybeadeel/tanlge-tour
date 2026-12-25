@@ -26,9 +26,9 @@ function camera(s: Studio) {
   s.trace(3, finder);
   s.trace(3, strap);
   s.trace(4, circle(50, 72, r + 5));
-  s.trace(3, circle(50, 72, 11));
+  s.trace(2, circle(50, 73, 8.5));
   s.trace(1, circle(80, 51, 5));
-  s.trace(3, path([7, 61], [93, 61]));
+  s.trace(3, path([7, 60], [93, 60]));
 }
 
 function tea(s: Studio) {
@@ -134,7 +134,9 @@ function pot(s: Studio) {
   s.trace(4, circle(50, 75, 18));
   s.trace(2, circle(50, 75, 7));
   for (const y of [49, 102]) {
-    const stripe = wave(25, 75, y, 3, 25);
+    // Anchor the gold band to the varying shoulder so no crossing hides under its end cap.
+    const [edge] = profile.points.reduce((best, p) => Math.abs(p[1] - y) < Math.abs(best[1] - y) ? p : best);
+    const stripe = wave(edge, 100 - edge, y, 3, 50 - edge, -edge);
     s.paper(5, gold, ribbon(stripe, 3));
     s.trace(2, stripe);
   }
@@ -145,7 +147,7 @@ function butterfly(s: Studio) {
   const upper = curve([43, 62], [25, 34], [8, 20], [6, 49], [17, 62], [44, 70]);
   const lower = curve([43, 81], [17, 77], [10, 98], [24, 115], [44, 89]);
   const body = ellipse(50, 71, 7, 32);
-  const spot = circle(21, 47, 7 + s.variant % 3);
+  const spot = circle(21, 47, 6.5 + (s.variant % 3) * 0.5);
   for (const side of [false, true]) {
     const mirror = (p: typeof upper) => side ? flip(p) : p;
     s.paper(3, s.red, mirror(closed(upper)));

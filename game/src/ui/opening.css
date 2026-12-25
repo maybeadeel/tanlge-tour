@@ -1,0 +1,18 @@
+/* The flat plane of the first picture. It has the same size and place in phone/App.tsx. */
+.opening {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  color: #fff;
+}
+
+.opening svg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 52px;
+  height: 52px;
+  margin: -26px 0 0 -26px;
+  filter: drop-shadow(0 3px 2px #06343f66);
+}

@@ -13,6 +13,7 @@ The packages of the game are `devDependencies`, because the phone never loads th
 - `npm start`: pack the game and start Expo. A change in `game/` reaches the phone after `npm run pack-game` and a reload.
 - `npm run dev`: only the game, in a browser.
 - `npm test`, `npm run typecheck` and `npm run lint` check everything.
+- `npm run music`: cut `assets/D Major Quest.wav` into the short pieces that the game plays. Only needed for a new song, and only on Windows.
 
 ## Expo has changed — do not trust your training data
 

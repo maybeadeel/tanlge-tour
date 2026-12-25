@@ -1,4 +1,4 @@
-// Draws the app icon and the start picture out of the real stamps and ropes of the game.
+// Draws the app icon, the name of the game and the plane of the loading picture, all out of the real parts of the game.
 // Open /workshop/icon.html on the dev server. Not part of the game.
 import '@fontsource/lilita-one/400.css';
 import { CanvasTexture, Group, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
@@ -10,15 +10,16 @@ import { cloud } from '../src/levels/pictures/parts';
 import { Logo } from '../src/scene/logo';
 import { Cutouts } from '../src/scene/cutouts';
 import { RopeBoard } from '../src/scene/ropeBoard';
-import { ROPE_RADIUS, stackRopes } from '../src/scene/ropeStack';
-import { Stamp, STAMP_MIDDLE_Y } from '../src/scene/stamp';
-import { STAMP_HEIGHT, STAMP_WIDTH } from '../src/scene/stampArt';
+import { girthOf, stackRopes } from '../src/scene/ropeStack';
+import { Stamp } from '../src/scene/stamp';
+import { STAMP_HEIGHT, STAMP_MIDDLE_Y, STAMP_WIDTH } from '../src/scene/stampArt';
 import { Table } from '../src/scene/table';
+import gamePage from '../index.html?raw';
 
 const SIZE = 1024;
 /** Drawn twice as big and made smaller, for smooth edges. */
 const SHARPER = 2;
-const THICKNESS = 2.5;
+const GIRTH = girthOf(2.5);
 
 /** Seam of the balloon: -1 is its left side and 1 its right side. */
 const seam = (side: number): Point[] =>
@@ -90,8 +91,8 @@ function squareStamp(sky: string, sun: string): Group {
 
 /** Ropes on top of the coloured paper picture they stand for. */
 function ropePicture(): Group {
-  const shapes = stackRopes({ ...pile, order: balloon.lines.map((_, i) => i) }, THICKNESS);
-  const radius = ROPE_RADIUS * THICKNESS;
+  const shapes = stackRopes({ ...pile, order: balloon.lines.map((_, i) => i) }, GIRTH);
+  const radius = GIRTH.rope;
   // Tidier than in the game: the belt lies on top and everything else stays flat.
   shapes.forEach(({ points, count }, id) => {
     for (let i = 0; i < count; i++) points[i * 3 + 2] = id === BELT ? radius * 2.9 : radius;
@@ -99,7 +100,7 @@ function ropePicture(): Group {
   // The ball on the crown sits on the ends of the other ropes.
   const right = shapes[BELT - 1].points;
   for (let i = 0; i < 8; i++) right[i * 3 + 2] += radius * 0.9 * (1 - i / 8);
-  const board = new RopeBoard(shapes, THICKNESS);
+  const board = new RopeBoard(shapes, GIRTH);
   board.states.forEach((state, id) => ([state.ballA, state.ballB] = BALLS[id]));
   board.update();
   board.group.position.z = 2.4;
@@ -175,8 +176,20 @@ function drawLogo(): HTMLCanvasElement {
   const logo = new Logo();
   logo.group.visible = true;
   logo.group.position.set(0, 0, 0);
+  logo.group.scale.setScalar(1);
   logo.ropes.update();
   return draw([logo.group], 0.62, false, 0);
+}
+
+/** The plane that waits while the game loads. The opening goes on with exactly this one. */
+function drawPlane(size = 384): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  ctx.scale(size / 24, size / 24);
+  ctx.fillStyle = '#ffffff';
+  ctx.fill(new Path2D(gamePage.match(/id="i-plane"[^>]*><path d="([^"]+)"/)![1]));
+  return canvas;
 }
 
 await document.fonts.load('20px "Lilita One"');
@@ -189,7 +202,8 @@ const pictures: Record<string, HTMLCanvasElement> = {
   'android-icon-foreground': draw([squareStamp(sky, sun), ropePicture()], room * 0.655, false),
   'android-icon-background': draw([], room * 0.655, true),
   'android-icon-monochrome': drawOutline(room * 0.62),
-  'splash-icon': drawLogo(),
+  'logo': drawLogo(),
+  'splash-icon': drawPlane(),
 };
 for (const [name, canvas] of Object.entries(pictures)) {
   canvas.id = name;

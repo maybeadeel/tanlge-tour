@@ -1,0 +1,47 @@
+/* The card that explains something new. */
+
+.lesson {
+  gap: 0;
+  padding: 0 18px 24px;
+}
+
+.lesson-badge {
+  margin-top: -19px;
+  padding: 7px 20px 9px;
+  border-radius: 16px;
+  color: #fff;
+  background: #ff4d5a;
+  box-shadow: inset 0 -4px #c92a45, 0 0 0 4px var(--paper), 0 6px 0 3px var(--shade);
+  font-size: 21px;
+  line-height: 1;
+  transform: rotate(-3deg);
+}
+
+.lesson-scene {
+  width: 100%;
+  margin: 15px 0 17px;
+  border-radius: 20px;
+  background: #eaf3fb;
+  box-shadow: inset 0 0 0 3px #cfe0f0, inset 0 5px 0 3px #cfe0f05c;
+  font-family: inherit;
+}
+
+/* The drawings on the pins are lines. */
+.lesson-scene svg { fill: none; }
+
+.lesson h2 { margin-bottom: 8px; }
+
+.lesson p {
+  margin-bottom: 20px;
+  font-size: 18px;
+  line-height: 1.24;
+  color: #566089;
+  text-wrap: balance;
+}
+
+.lesson .big { max-width: 250px; }
+
+@media (max-height: 600px) {
+  .lesson-scene { width: 82%; margin: 10px 0 10px; }
+  .lesson p { margin-bottom: 14px; font-size: 16px; }
+}

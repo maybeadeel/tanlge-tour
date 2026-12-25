@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blockersOf, freeRopes, MAX_HEARTS, newGame, tapRope, type Board, type GameState } from '../src/core/rules';
+import { blockersOf, freedBy, freeRopes, MAX_HEARTS, newGame, tapRope, wayOut, type Board, type GameState } from '../src/core/rules';
 
 /** Rope 2 lies on rope 1, and rope 1 lies on rope 0. Rope 3 is alone. */
 const board = (frozen: number[] = []): Board => ({
@@ -24,6 +24,29 @@ describe('rules', () => {
     expect(freeRopes(board(), new Set([0, 1, 3]))).toEqual([1, 3]);
     expect(blockersOf(board(), new Set([0, 1, 2, 3]), 0)).toEqual([1]);
     expect(blockersOf(board(), new Set([0]), 0)).toEqual([]);
+  });
+
+  it('tells which ropes a pull has set free', () => {
+    expect(freedBy(board(), new Set([0, 1, 3]), 2)).toEqual([1]);
+    expect(freedBy(board(), new Set([0, 1, 2]), 3), 'nothing lay under it').toEqual([]);
+    const pair: Board = { ...board(), coveredBy: new Map([[0, new Set([1, 2])]]) };
+    expect(freedBy(pair, new Set([0, 1, 3]), 2), 'another rope still lies on it').toEqual([]);
+    expect(freedBy(pair, new Set([0, 3]), 1)).toEqual([0]);
+  });
+
+  it('leads from a covered rope to one that can go', () => {
+    expect(wayOut(board(), new Set([0, 1, 2, 3]), 0)).toEqual([1, 2]);
+    expect(wayOut(board(), new Set([0, 1, 3]), 0)).toEqual([1]);
+    expect(wayOut(board(), new Set([0, 1, 2, 3]), 3), 'a free rope needs no help').toEqual([]);
+  });
+
+  it('takes the shortest of several ways out', () => {
+    const maze: Board = {
+      ropeIds: [0, 1, 2, 3, 4], frozen: new Set(),
+      coveredBy: new Map([[0, new Set([1, 4])], [1, new Set([2])], [2, new Set([3])]]),
+    };
+    expect(wayOut(maze, new Set([0, 1, 2, 3, 4]), 0)).toEqual([4]);
+    expect(wayOut(maze, new Set([0, 1, 2, 3]), 0)).toEqual([1, 2, 3]);
   });
 
   it('clears a free rope and costs nothing', () => {

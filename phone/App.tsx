@@ -1,12 +1,12 @@
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
-import { Animated, BackHandler, StyleSheet, useAnimatedValue, View } from 'react-native';
+import { Animated, AppState, BackHandler, Easing, Image, StyleSheet, useAnimatedValue, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import { buzz, type Buzz } from './buzz';
 import gameHtml from './gameHtml';
 
-const logo = require('../assets/splash-icon.png');
+const plane = require('../assets/splash-icon.png');
 
 // A fixed address gives the page its own storage, so progress survives a restart.
 const ADDRESS = 'https://tangle-tour.localhost/';
@@ -66,6 +66,14 @@ function Game() {
     return () => listener.remove();
   }, []);
 
+  // A web view goes on playing in the background. The music has to stop when the player leaves the app.
+  useEffect(() => {
+    const listener = AppState.addEventListener('change', (state) => {
+      web.current?.injectJavaScript(`window.tangleTourSleep?.(${state !== 'active'}); true;`);
+    });
+    return () => listener.remove();
+  }, []);
+
   const listen = ({ nativeEvent }: WebViewMessageEvent) => {
     const message = JSON.parse(nativeEvent.data) as GameMessage;
     if (message.ready) isReady.current = true;
@@ -103,10 +111,23 @@ function Game() {
   );
 }
 
-/** The name of the game while the page loads. Touches go through it. */
+/** How far behind the plane the dashes of its trail lie. */
+const TRAIL = [40, 55, 70];
+
+/**
+ * A plane that waits for take-off while the page loads. The opening of the game begins with the same plane
+ * in the same place on the same colour, so nobody sees where the app ends and the game starts. Touches go through it.
+ */
 function LoadingPicture({ isDone }: { isDone: boolean }) {
   const opacity = useAnimatedValue(1);
+  const wind = useAnimatedValue(0);
   const [isGone, setGone] = useState(false);
+
+  useEffect(() => {
+    const blow = Animated.loop(Animated.timing(wind, { toValue: 1, duration: 900, easing: Easing.linear, useNativeDriver: true }));
+    blow.start();
+    return () => blow.stop();
+  }, [wind]);
 
   useEffect(() => {
     const fade = Animated.timing(opacity, {
@@ -119,7 +140,16 @@ function LoadingPicture({ isDone }: { isDone: boolean }) {
   if (isGone) return null;
   return (
     <Animated.View style={[styles.loading, { opacity }]} pointerEvents="none">
-      <Animated.Image source={logo} style={styles.logo} resizeMode="contain" />
+      {TRAIL.map((behind, i) => (
+        <Animated.View
+          key={behind}
+          style={[styles.dash, {
+            transform: [{ translateX: -behind }],
+            opacity: wind.interpolate({ inputRange: [i * 0.2, i * 0.2 + 0.2, i * 0.2 + 0.6], outputRange: [0, 0.9, 0], extrapolate: 'clamp' }),
+          }]}
+        />
+      ))}
+      <Image source={plane} style={styles.plane} />
     </Animated.View>
   );
 }
@@ -132,5 +162,7 @@ const styles = StyleSheet.create({
   // The colour behind the game's first picture.
   screen: { flex: 1, backgroundColor: '#0b6f70' },
   loading: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', backgroundColor: '#0b6f70' },
-  logo: { width: '86%', aspectRatio: 1, maxWidth: 480 },
+  // The same sizes as in game/src/ui/opening.css.
+  plane: { width: 52, height: 52 },
+  dash: { position: 'absolute', width: 9, height: 4, borderRadius: 2, backgroundColor: '#ffffff' },
 });

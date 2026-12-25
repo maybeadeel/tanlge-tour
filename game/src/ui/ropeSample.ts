@@ -4,8 +4,19 @@ import { hex } from '../scene/shading';
 /** The looks of the ropes, in the order of the `skin` number. */
 export const SKIN_NAMES = SKINS.map(({ name }) => name);
 
-/** Paints a short wavy rope in one of the looks, for buttons and gifts. */
-export function drawRopeSample(canvas: HTMLCanvasElement, skin: number, width: number, height: number): void {
+/** Plucks a painted rope: it swings back and forth until it comes to rest. Times are milliseconds. */
+export function pluckRopeSample(canvas: HTMLCanvasElement, skin: number, width: number, height: number, life = 1100): void {
+  const start = performance.now();
+  const swing = () => {
+    const t = Math.min(1, (performance.now() - start) / life);
+    drawRopeSample(canvas, skin, width, height, 1 + Math.sin(t * 34) * 1.35 * (1 - t) ** 2);
+    if (t < 1 && canvas.isConnected) requestAnimationFrame(swing);
+  };
+  swing();
+}
+
+/** Paints a short wavy rope in one of the looks, for buttons and gifts. `bend` is the height of its waves, 1 at rest. */
+export function drawRopeSample(canvas: HTMLCanvasElement, skin: number, width: number, height: number, bend = 1): void {
   const sharp = Math.min(2, window.devicePixelRatio || 1);
   canvas.width = width * sharp;
   canvas.height = height * sharp;
@@ -16,7 +27,7 @@ export function drawRopeSample(canvas: HTMLCanvasElement, skin: number, width: n
   const reach = width * 0.33;
   const place = (t: number) => ({
     x: -reach + reach * 2 * t,
-    y: Math.sin(t * Math.PI * 2) * height * 0.17,
+    y: Math.sin(t * Math.PI * 2) * height * 0.17 * bend,
   });
   const steps = 60;
   const trace = () => {

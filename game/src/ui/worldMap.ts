@@ -1,10 +1,11 @@
-import { reducedMotion } from '../animations/motion';
+import { comeIn } from '../animations/motion';
 import { LEVELS, levelsOf, type Level } from '../levels';
 import type { Country } from '../levels/countries';
 import type { Save } from '../save';
 import { atlasArt } from './atlasArt';
 import { currentStop, DestinationPicker, route } from './destinationPicker';
 import { byId, icon, onPress, onTap } from './dom';
+import type { Page } from './nav';
 
 interface Point { x: number; y: number }
 interface Pin extends Point { anchor: Point; country: Country }
@@ -12,6 +13,9 @@ interface Pin extends Point { anchor: Point; country: Country }
 const sizes = [760, 1160, 1800, 2700];
 const places = route.map((country) => levelsOf(country.id));
 const spacing = 44;
+/** The small plane needs this long to the next country, and it waits a little at both ends. Its way is cut into straight pieces. */
+const FLIGHT = 3400;
+const PIECES = 28;
 
 /** Fan out crowded labels while keeping a small dot at the true location. */
 function layout(width: number, height: number): Pin[] {
@@ -43,60 +47,66 @@ function flight(a: Point, b: Point, width: number): string {
   return arc(a.x, b.x + offset) + (offset ? arc(a.x - offset, b.x) : '');
 }
 
-export class WorldMap {
+export class WorldMap implements Page {
   onPlay: (level: Level) => void = () => {};
-  private readonly root = byId('world-map');
+  readonly root = byId('world-map');
   private readonly scroll = byId('map-scroll');
   private readonly sheet = byId('map-land');
   private readonly grid = byId('map-levels');
   private readonly picker = new DestinationPicker('map-picker', (country) => this.visit(country));
   private readonly save: Save;
   private selected = route[0];
+  /** The country from which the player went to play an old level again. */
+  private bookmark: Country | null = null;
   private zoom = 1;
   private pins: Pin[] = [];
 
   constructor(save: Save) {
     this.save = save;
-    onTap('map-close', () => this.close());
     onTap('map-plus', () => this.resize(1));
     onTap('map-minus', () => this.resize(-1));
     onTap('map-locate', () => this.visit(currentStop(this.save.next)));
-    this.root.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape' && this.isOpen) this.close();
-    });
     window.addEventListener('resize', () => {
-      if (this.isOpen) this.resize(0);
+      if (!this.root.hidden) this.resize(0);
     });
     this.enableMouseDrag();
   }
 
-  get isOpen(): boolean {
-    return !this.root.hidden;
-  }
-
-  show(): void {
-    this.root.hidden = false;
-    byId('home').inert = true;
-    byId('map-close').focus({ preventScroll: true });
-    this.selected = currentStop(this.save.next);
+  open(): void {
+    this.selected = this.bookmark ?? currentStop(this.save.next);
+    this.bookmark = null;
     this.zoom = 1;
     const completed = Math.min(LEVELS.length, this.save.next - 1);
-    byId('map-progress').textContent = `${completed} / ${LEVELS.length} levels complete`;
+    byId('map-progress').textContent = `${completed} / ${LEVELS.length} levels`;
     this.showLevels();
     this.resize(0);
-    if (!reducedMotion()) this.root.animate([{ opacity: 0 }, { opacity: 1 }], 170);
+    this.dropPins();
   }
 
   close(): void {
-    this.root.hidden = true;
-    byId('home').inert = false;
-    byId('open-map').focus({ preventScroll: true });
+    this.sheet.replaceChildren();
   }
 
   private visit(country: Country): void {
     this.selected = country;
     this.showLevels();
     this.focusPin(true);
+    this.sheet.querySelectorAll('.atlas-pin')[route.indexOf(country)].animate(
+      { translate: ['0 0', '0 -22px', '0 0', '0 -7px', '0 0'] }, { duration: 560, easing: 'ease-in-out' },
+    );
+  }
+
+  /** The pins rain onto the map, first where the player is and then all around. */
+  private dropPins(): void {
+    const { scrollLeft, scrollTop, clientWidth, clientHeight } = this.scroll;
+    const middle = { x: scrollLeft + clientWidth / 2, y: scrollTop + clientHeight / 2 };
+    const buttons = this.sheet.querySelectorAll('.atlas-pin');
+    this.pins.map(({ x, y }, i) => ({ pin: buttons[i], away: Math.hypot(x - middle.x, y - middle.y) }))
+      .filter(({ away }) => away < Math.hypot(clientWidth, clientHeight) / 2 + 40)
+      .forEach(({ pin, away }) => pin.animate([
+        { translate: '0 -70px', scale: 0, opacity: 0 }, { translate: '0 0', scale: 1.2, opacity: 1, offset: 0.55, easing: 'ease-out' },
+        { translate: '0 -6px', scale: 0.96, offset: 0.76, easing: 'ease-in' }, { translate: '0 0', scale: 1, opacity: 1 },
+      ], { duration: 520, delay: 170 + away * 1.15, easing: 'ease-in', fill: 'backwards' }));
   }
 
   private resize(step: number): void {
@@ -110,8 +120,9 @@ export class WorldMap {
     this.pins = layout(width, height);
     const current = currentStop(this.save.next);
     const legs = this.pins.slice(1).map((pin, i) => {
-      const active = places[i][0].number <= this.save.next;
-      return `<path d="${flight(this.pins[i], pin, width)}" class="${active ? 'visited' : ''}" />`;
+      const way = `<path d="${flight(this.pins[i], pin, width)}"`;
+      const isVisited = places[i][0].number <= this.save.next;
+      return isVisited ? `${way} class="shade" transform="translate(0 2)" />${way} class="visited" />` : `${way} />`;
     });
     const anchors = this.pins.filter((p) => p.x !== p.anchor.x || p.y !== p.anchor.y).map(({ x, y, anchor }) =>
       `<path d="M${x} ${y}L${anchor.x} ${anchor.y}" /><circle cx="${anchor.x}" cy="${anchor.y}" r="3"/>`);
@@ -133,7 +144,31 @@ export class WorldMap {
       onPress(pin, () => this.visit(country));
       this.sheet.append(pin);
     });
+    this.addPlane(places.findIndex(([first]) => first.country === current), width);
     this.focusPin(false);
+  }
+
+  /** A small plane flies from the country where the player is to the next one, again and again. */
+  private addPlane(from: number, width: number): void {
+    const [here, goal] = [this.pins[from], this.pins[from + 1]];
+    if (!goal) return;
+    const plane = document.createElement('span');
+    plane.className = 'atlas-plane';
+    plane.innerHTML = icon('plane');
+    // At the edge of the map it leaves on one side. The rest of its way would begin on the other one.
+    const line = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    line.setAttribute('d', flight(here, goal, width).split(/(?=M)/)[0]);
+    const length = line.getTotalLength();
+    this.sheet.append(plane);
+    // Written down place by place, the browser can move it without drawing the map again.
+    const stops = Array.from({ length: PIECES + 1 }, (_, i) => {
+      const share = i / PIECES;
+      const at = length * share * share * (3 - 2 * share);
+      const [{ x, y }, back, ahead] = [at, Math.max(0, at - 1), Math.min(length, at + 1)].map((place) => line.getPointAtLength(place));
+      const turn = Math.atan2(ahead.y - back.y, ahead.x - back.x);
+      return { transform: `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) rotate(${turn.toFixed(3)}rad)`, offset: 0.12 + share * 0.76 };
+    });
+    plane.animate([{ ...stops[0], offset: 0 }, ...stops, { ...stops[PIECES], offset: 1 }], { duration: FLIGHT, iterations: Infinity });
   }
 
   private focusPin(smooth: boolean): void {
@@ -145,7 +180,7 @@ export class WorldMap {
     this.scroll.scrollTo({
       left: pin.x - (clientWidth - 40) / 2,
       top: pin.y - clientHeight / 2,
-      behavior: smooth && !reducedMotion() ? 'smooth' : 'instant',
+      behavior: smooth ? 'smooth' : 'instant',
     });
   }
 
@@ -167,19 +202,20 @@ export class WorldMap {
       const stars = locked ? 0 : this.save.stars[level.picture.id] ?? 0;
       const label = locked ? 'Locked' : current ? 'Play' : 'Replay';
       card.type = 'button';
-      card.className = `map-level${current ? ' current' : ''}${level.challenge ? ' challenge' : ''}`;
+      card.className = `map-level${current ? ' current' : ''}${level.challenge ? ' challenge' : level.mood === 'hard' ? ' hard' : ''}`;
       card.disabled = locked;
-      card.setAttribute('aria-label', `${label} ${level.challenge ? 'challenge ' : ''}level ${level.number}${stars ? `, ${stars} stars` : ''}`);
-      card.innerHTML = `${level.challenge ? icon('crown') : ''}<span>${level.number}</span>
+      card.setAttribute('aria-label', `${label} ${level.challenge ? 'challenge ' : level.mood === 'hard' ? 'hard ' : ''}level ${level.number}${stars ? `, ${stars} stars` : ''}`);
+      card.innerHTML = `${level.challenge ? icon('crown') : level.mood === 'hard' ? icon('chili') : ''}<span>${level.number}</span>
         <small>${locked ? icon('lock') : current ? icon('play') : icon('star').repeat(stars)}</small>`;
       if (!locked) onPress(card, () => {
-        this.close();
+        if (!current) this.bookmark = country;
         this.onPlay(level);
       });
       return card;
     }));
     this.grid.scrollTop = 0;
     this.grid.querySelector('.current')?.scrollIntoView({ block: 'nearest' });
+    comeIn(this.grid.children, 60, 14);
   }
 
   /** Phones use native momentum scrolling. Mouse users can drag blank parts of the atlas. */

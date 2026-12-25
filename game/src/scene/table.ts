@@ -1,5 +1,7 @@
-import { CanvasTexture, Color, LinearFilter, LinearMipmapLinearFilter, Mesh, PlaneGeometry, RepeatWrapping, ShaderMaterial, type Texture } from 'three';
+import { Color, LinearFilter, LinearMipmapLinearFilter, Mesh, PlaneGeometry, RepeatWrapping, ShaderMaterial, type Texture } from 'three';
+import { paintedTexture } from './painted';
 import { paperGrain, rgb } from './shading';
+import { STAMP_MIDDLE_Y } from './stampArt';
 
 export type Pattern = 'flights' | 'harlequin' | 'zigzag' | 'waves';
 
@@ -11,6 +13,9 @@ export interface TableTheme {
   deep: string;
 }
 
+/** What the quiet poster needs of a theme. */
+export type PosterColors = Pick<TableTheme, 'base' | 'print' | 'deep'>;
+
 const TILE = 38;
 const TILE_PIXELS = 256;
 
@@ -20,8 +25,13 @@ export class Table {
   private readonly uniforms = {
     tile: { value: null as Texture | null },
     grain: { value: paperGrain() },
+    base: { value: new Color() },
+    accent: { value: new Color() },
     deep: { value: new Color() },
     glow: { value: 0 },
+    calm: { value: 0 },
+    light: { value: 1 },
+    source: { value: STAMP_MIDDLE_Y },
   };
   private readonly tiles = new Map<string, Texture>();
 
@@ -35,6 +45,31 @@ export class Table {
 
   set glow(t: number) {
     this.uniforms.glow.value = t;
+  }
+
+  /** 0 is the patterned paper. 1 is a quiet travel poster: soft rays and a light behind the stamp. */
+  set calm(t: number) {
+    this.uniforms.calm.value = t;
+  }
+
+  /** The light of the poster and its rays. 0 leaves one plain colour. */
+  set light(t: number) {
+    this.uniforms.light.value = t;
+  }
+
+  /** The height on the table from which the rays come. */
+  set source(y: number) {
+    this.uniforms.source.value = y;
+  }
+
+  /** Dyes the poster with colours between two themes. */
+  dye(from: PosterColors, to: PosterColors, share: number): void {
+    const { base, accent, deep } = this.uniforms;
+    for (const [color, key] of [[base, 'base'], [accent, 'print'], [deep, 'deep']] as const) {
+      const [r, g, b] = rgb(from[key]);
+      const [r2, g2, b2] = rgb(to[key]);
+      color.value.setRGB(r + (r2 - r) * share, g + (g2 - g) * share, b + (b2 - b) * share);
+    }
   }
 
   show(theme: TableTheme): void {
@@ -51,13 +86,12 @@ export class Table {
       this.tiles.set(key, tile);
     }
     this.uniforms.tile.value = tile;
-    const [r, g, b] = rgb(theme.deep);
-    this.uniforms.deep.value.setRGB(r, g, b);
+    this.dye(theme, theme, 1);
   }
 }
 
 /** One square of the pattern. It repeats without a seam. */
-export function patternCanvas({ pattern, base, print }: TableTheme): HTMLCanvasElement {
+function patternCanvas({ pattern, base, print }: TableTheme): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = TILE_PIXELS;
   const ctx = canvas.getContext('2d')!;
@@ -70,8 +104,9 @@ export function patternCanvas({ pattern, base, print }: TableTheme): HTMLCanvasE
   return canvas;
 }
 
-function paintTile(theme: TableTheme): Texture {
-  const texture = new CanvasTexture(patternCanvas(theme));
+/** The pattern of a table, ready to be laid out in all directions. */
+export function paintTile(theme: TableTheme): Texture {
+  const texture = paintedTexture(() => patternCanvas(theme));
   texture.wrapS = texture.wrapT = RepeatWrapping;
   texture.minFilter = LinearMipmapLinearFilter;
   texture.magFilter = LinearFilter;
@@ -176,15 +211,28 @@ const VERTEX = /* glsl */ `
 const FRAGMENT = /* glsl */ `
   uniform sampler2D tile;
   uniform sampler2D grain;
+  uniform vec3 base;
+  uniform vec3 accent;
   uniform vec3 deep;
   uniform float glow;
+  uniform float calm;
+  uniform float light;
+  uniform float source;
   varying vec2 vPlace;
   varying vec3 vClip;
   void main() {
     vec2 screen = vClip.xy / vClip.z;
-    vec3 color = texture2D(tile, vPlace / ${TILE.toFixed(1)}).rgb;
-    float dark = smoothstep(0.35, 1.9, length((screen - vec2(-0.35, 0.45)) * vec2(0.8, 0.9)));
-    color = mix(color * 1.1, deep, dark * 0.75);
+    vec3 color = texture2D(tile, vPlace / ${TILE.toFixed(1)}).rgb * 1.1;
+    if (calm > 0.0) {
+      vec2 spoke = vPlace - vec2(0.0, source);
+      float away = length(spoke);
+      float ray = smoothstep(0.32, 0.68, 0.5 + 0.5 * cos(atan(spoke.y, spoke.x) * 14.0 + calm * 2.4));
+      vec3 poster = mix(base, accent, ray * 0.75 * light * smoothstep(30.0, 120.0, away)) * (1.0 + 0.05 * light);
+      poster += 0.17 * light * (1.0 - smoothstep(20.0, 150.0, away));
+      color = mix(color, poster, calm);
+    }
+    float dark = smoothstep(0.35, 1.9, length((screen - mix(vec2(-0.35, 0.45), vec2(0.0, 0.1), calm)) * vec2(0.8, 0.9)));
+    color = mix(color, deep, dark * 0.75);
     // Daylight crosses the tabletop at arrival. A resting board needs no animation frames.
     vec2 paper = screen + vec2(1.6 - glow * 3.2, 0.3);
     float shine = 1.0 - smoothstep(0.0, 0.85, abs(paper.x + 0.42 * paper.y));

@@ -134,12 +134,14 @@
   stroke-dasharray: 3 7;
 }
 
-.flight-lines .visited {
+.flight-lines .visited,
+.flight-lines .shade {
   stroke: #fff7db;
   stroke-width: 3.4;
   stroke-dasharray: 5 7;
-  filter: drop-shadow(0 2px 0 #26587342);
 }
+
+.flight-lines .shade { stroke: #26587342; }
 
 .pin-leaders {
   stroke: #15556799;
@@ -155,7 +157,32 @@
   place-items: center;
   margin: -22px;
   border-radius: 50%;
-  transition: transform .18s;
+  transition: transform .4s cubic-bezier(.3, 2.2, .5, 1);
+}
+
+/* On its way to the next country. */
+.atlas-plane {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 1;
+  width: 26px;
+  height: 26px;
+  margin: -13px;
+  color: #fff;
+  pointer-events: none;
+}
+
+.atlas-plane svg {
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 4px 2px #0b3d4a73);
+  animation: take-off 3.4s ease-in-out infinite;
+}
+
+@keyframes take-off {
+  0%, 10%, 90%, 100% { transform: scale(0); }
+  30%, 70% { transform: scale(1.25); }
 }
 
 .atlas-pin span {
@@ -220,9 +247,6 @@
   90%, 100% { opacity: 0; transform: scale(1.4); }
 }
 
-.calm .atlas-pin[aria-pressed='true']::before { animation: none; }
-.calm .atlas-pin { transition: none; }
-
 .map-controls {
   position: absolute;
   display: grid;
@@ -247,7 +271,7 @@
   width: 100%;
   border-radius: 26px 26px 0 0;
   margin-top: -8px;
-  padding-bottom: calc(var(--bottom) + 12px);
+  padding-bottom: calc(var(--bottom) + var(--nav) + 20px);
   background: #fff8e9;
   box-shadow: 0 -5px 0 #0c4d6238;
 }
@@ -279,10 +303,10 @@
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   width: min(92%, 486px);
-  max-height: min(31vh, 260px);
+  max-height: min(29vh, 260px);
   gap: 9px;
   padding: 12px 4px 5px;
-  overflow-y: auto;
+  overflow: hidden auto;
   overscroll-behavior: contain;
   touch-action: pan-y;
 }
